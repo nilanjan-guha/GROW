@@ -1554,7 +1554,10 @@
                     meta.style.color = '#cbd5e1';
                     meta.style.marginBottom = '8px';
                     const delivText = eod.delivery_change_pct !== null && eod.delivery_change_pct !== undefined ? `${eod.delivery_change_pct}%` : 'UNKNOWN';
-                    meta.textContent = `Net Disclosed: ₹${Number(act.net_disclosed_value || 0).toLocaleString('en-IN')} | Delivery Change: ${delivText} | 1D/3D/5D Fwd: ${fwd.ret_1d ?? '--'}% / ${fwd.ret_3d ?? '--'}% / ${fwd.ret_5d ?? '--'}%`;
+                    const netDisclosedText = (act.net_disclosed_value !== null && act.net_disclosed_value !== undefined)
+                        ? `₹${Number(act.net_disclosed_value).toLocaleString('en-IN')}`
+                        : 'UNKNOWN';
+                    meta.textContent = `Net Disclosed: ${netDisclosedText} | Delivery Change: ${delivText} | 1D/3D/5D Fwd: ${fwd.ret_1d ?? '--'}% / ${fwd.ret_3d ?? '--'}% / ${fwd.ret_5d ?? '--'}%`;
                     sumEl.appendChild(meta);
 
                     (fp.evidence || []).forEach(ev => {

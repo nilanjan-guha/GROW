@@ -2503,9 +2503,6 @@ def get_institutional_history():
                     fno_set,
                 )
                 deals = [dict(r) for r in cur.fetchall()]
-                if not deals:
-                    cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
-                    deals = [dict(r) for r in cur.fetchall()]
             else:
                 cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
                 deals = [dict(r) for r in cur.fetchall()]
