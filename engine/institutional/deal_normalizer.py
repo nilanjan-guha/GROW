@@ -12,15 +12,19 @@ class DealNormalizer:
 
     @staticmethod
     def compute_checksum(record: Dict[str, Any]) -> str:
-        canonical = json.dumps(record, sort_keys=True, default=str)
+        # Exclude volatile retrieval metadata so repeated fetches of the same deal share one checksum
+        stable_fields = {k: v for k, v in record.items() if k not in ("retrieved_at", "checksum")}
+        canonical = json.dumps(stable_fields, sort_keys=True, default=str)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @staticmethod
     def normalize_deal(raw: Dict[str, Any], source: str = "NSE") -> Dict[str, Any]:
         symbol = str(raw.get("symbol") or "").replace(".NS", "").replace(".BO", "").strip().upper()
-        client_name = str(raw.get("client_name") or raw.get("clientName") or raw.get("name") or "UNKNOWN").strip()
-        deal_type = str(raw.get("deal_type") or raw.get("type") or raw.get("dealType") or "BULK").strip().upper()
-        raw_side = str(raw.get("buy_sell") or raw.get("buySell") or raw.get("side") or "").strip().upper()
+        client_name = str(
+            raw.get("client") or raw.get("client_name") or raw.get("clientName") or raw.get("name") or "UNKNOWN"
+        ).strip()
+        deal_type = str(raw.get("type") or raw.get("deal_type") or raw.get("dealType") or "BULK").strip().upper()
+        raw_side = str(raw.get("action") or raw.get("buy_sell") or raw.get("buySell") or raw.get("side") or "").strip().upper()
 
         if raw_side in ("BUY", "B", "PURCHASE"):
             side = "BUY"
@@ -53,6 +57,7 @@ class DealNormalizer:
             "deal_value": deal_value,
             "deal_date": deal_date,
             "is_paired": False,
+            "pairing_status": "UNPAIRED",
             "checksum": raw.get("checksum") or DealNormalizer.compute_checksum(raw),
         }
         return normalized
@@ -108,6 +113,8 @@ class DealNormalizer:
                 ):
                     di["is_paired"] = True
                     dj["is_paired"] = True
+                    di["pairing_status"] = "POSSIBLE_PAIRED_TRANSFER"
+                    dj["pairing_status"] = "POSSIBLE_PAIRED_TRANSFER"
                     paired_count += 2
                     break
 

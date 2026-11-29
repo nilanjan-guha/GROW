@@ -2391,16 +2391,13 @@ def get_learning_stock_memory():
         print(f"[STOCK_MEMORY] Fatal error: {e}")
         return jsonify({"success": False, "error": str(e)}), 500
 
-@app.route("/api/institutional/footprint")
-def get_institutional_footprint_endpoint():
-    """Runs Institutional Footprint Engine for a stock and returns classification, evidence & source health"""
+@app.route("/api/institutional/refresh", methods=["POST"])
+def refresh_institutional_data():
+    """Collector endpoint: fetches NSE & BSE deals, normalizes, deduplicates, and stores in SQLite"""
     try:
-        symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
         from engine.institutional.nse_deals_collector import NSEDealsCollector
         from engine.institutional.bse_deals_collector import BSEDealsCollector
         from engine.institutional.deal_normalizer import DealNormalizer
-        from engine.institutional.client_activity_analyzer import ClientActivityAnalyzer
-        from engine.institutional.institutional_footprint_scorer import InstitutionalFootprintScorer
         from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
 
         nse_col = NSEDealsCollector(nse_engine=nse_engine)
@@ -2410,28 +2407,95 @@ def get_institutional_footprint_endpoint():
 
         normalized = [DealNormalizer.normalize_deal(r, r.get("source", "NSE")) for r in (raw_nse + raw_bse)]
         canonical, dup_count, paired_count = DealNormalizer.deduplicate_and_detect_paired(normalized)
-        InstitutionalStockMemory.save_canonical_deals(canonical)
+        inserted = InstitutionalStockMemory.save_canonical_deals(canonical)
 
-        footprint = None
-        activity = None
-        if symbol:
-            activity = ClientActivityAnalyzer.analyze_symbol(symbol, canonical)
-            footprint = InstitutionalFootprintScorer.score(activity)
+        screener_state["institutional_source_health"] = {
+            "NSE": nse_col.health,
+            "BSE": bse_col.health,
+        }
+        return jsonify({
+            "success": True,
+            "inserted": inserted,
+            "canonical_deals": len(canonical),
+            "duplicates_removed": dup_count,
+            "possible_paired_detected": paired_count,
+            "source_health": screener_state["institutional_source_health"],
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/institutional/overview")
+def get_institutional_overview():
+    """Read-only overview from stored institutional_deals and cached source health"""
+    try:
+        from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
+        InstitutionalStockMemory.ensure_tables()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT SUM(CASE WHEN side='BUY' AND is_paired=0 THEN deal_value ELSE 0 END) as buy_val, "
+                    "SUM(CASE WHEN side='SELL' AND is_paired=0 THEN deal_value ELSE 0 END) as sell_val, "
+                    "SUM(CASE WHEN is_paired=1 THEN deal_value ELSE 0 END) as paired_val, "
+                    "COUNT(*) as total_deals FROM institutional_deals")
+        row = dict(cur.fetchone() or {})
+        conn.close()
+        return jsonify({
+            "success": True,
+            "disclosed_buying": round(float(row.get("buy_val") or 0.0), 2),
+            "disclosed_selling": round(float(row.get("sell_val") or 0.0), 2),
+            "possible_paired_value": round(float(row.get("paired_val") or 0.0), 2),
+            "total_deals": int(row.get("total_deals") or 0),
+            "source_health": screener_state.get("institutional_source_health", {
+                "NSE": {"source": "NSE", "status": "UNKNOWN"},
+                "BSE": {"source": "BSE", "status": "UNKNOWN"},
+            }),
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/institutional/history")
+def get_institutional_history():
+    """Read-only historical deals for a symbol from SQLite"""
+    try:
+        symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
+        if not symbol:
+            return jsonify({"success": False, "error": "Missing symbol"}), 400
+        from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
+        deals = InstitutionalStockMemory.get_stock_history(symbol, limit=50)
+        return jsonify({"success": True, "symbol": symbol, "deals": deals})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/institutional/footprint")
+def get_institutional_footprint_endpoint():
+    """Read-only footprint score from stored historical deals + EOD metrics + EventBacktester"""
+    try:
+        symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
+        if not symbol:
+            return jsonify({"success": False, "error": "Missing symbol"}), 400
+
+        from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
+        from engine.institutional.client_activity_analyzer import ClientActivityAnalyzer
+        from engine.institutional.institutional_footprint_scorer import InstitutionalFootprintScorer
+        from engine.institutional.eod_data_collector import EODDataCollector
+        from engine.institutional.event_backtester import EventBacktester
+
+        deals = InstitutionalStockMemory.get_stock_history(symbol, limit=100)
+        daily_df = (screener_state.get("daily_market_cache") or {}).get(symbol, {}).get("df")
+        eod_metrics = EODDataCollector.extract_eod_metrics(daily_df)
+        activity = ClientActivityAnalyzer.analyze_symbol(symbol, deals, avg_turnover=eod_metrics.get("avg_turnover"))
+        footprint = InstitutionalFootprintScorer.score(activity, eod_metrics=eod_metrics)
+        fwd_returns = EventBacktester.evaluate_forward_returns(daily_df, len(daily_df) - 6) if daily_df is not None and len(daily_df) >= 6 else {"ret_1d": None, "ret_3d": None, "ret_5d": None}
 
         return jsonify({
             "success": True,
-            "symbol": symbol or None,
+            "symbol": symbol,
             "footprint": footprint,
             "activity": activity,
-            "stats": {
-                "canonical_deals": len(canonical),
-                "duplicates_removed": dup_count,
-                "paired_deals_detected": paired_count,
-            },
-            "source_health": {
-                "NSE": nse_col.health,
-                "BSE": bse_col.health,
-            },
+            "eod_metrics": eod_metrics,
+            "forward_returns": fwd_returns,
         })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
