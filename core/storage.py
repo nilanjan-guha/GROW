@@ -583,6 +583,17 @@ def extract_verified_exit_candle(data, now_ts, target_session_date=None, require
     if isinstance(data, pd.DataFrame) and not data.empty:
         try:
             last_dt = data.index[-1]
+            if not isinstance(last_dt, (pd.Timestamp, datetime.datetime)):
+                last_dt = pd.to_datetime(last_dt)
+
+            # Normalize to Asia/Kolkata timezone awareness before converting to Unix epoch timestamp:
+            # - If timezone-naive, localize to Asia/Kolkata (prevents machine local timezone skew)
+            # - If timezone-aware with non-IST timezone, convert to Asia/Kolkata
+            if getattr(last_dt, 'tzinfo', None) is None:
+                last_dt = last_dt.tz_localize(ist) if hasattr(last_dt, 'tz_localize') else ist.localize(last_dt)
+            elif str(last_dt.tzinfo) != 'Asia/Kolkata':
+                last_dt = last_dt.tz_convert(ist) if hasattr(last_dt, 'tz_convert') else last_dt.astimezone(ist)
+
             last_ts = last_dt.timestamp() if hasattr(last_dt, 'timestamp') else float(last_dt)
             last_row = data.iloc[-1]
             raw_open = last_row.get('Open')
