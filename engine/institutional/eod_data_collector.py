@@ -22,8 +22,18 @@ class EODDataCollector:
                 "delivery_change_pct": None,
             }
 
-        close_col = "Close" if "Close" in daily_df.columns else "close"
-        vol_col = "Volume" if "Volume" in daily_df.columns else "volume"
+        close_col = "Close" if "Close" in daily_df.columns else ("close" if "close" in daily_df.columns else None)
+        vol_col = "Volume" if "Volume" in daily_df.columns else ("volume" if "volume" in daily_df.columns else None)
+        if not close_col or not vol_col:
+            return {
+                "status": "UNKNOWN",
+                "close": None,
+                "prev_close": None,
+                "eod_return_pct": None,
+                "avg_turnover": None,
+                "delivery_pct": delivery_pct,
+                "delivery_change_pct": None,
+            }
 
         closes = daily_df[close_col].squeeze()
         vols = daily_df[vol_col].squeeze()

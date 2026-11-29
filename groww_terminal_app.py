@@ -2415,13 +2415,29 @@ def refresh_institutional_data():
         }
         InstitutionalStockMemory.save_source_health(health_map)
         screener_state["institutional_source_health"] = health_map
+
+        nse_ok = nse_col.health.get("status") in ("HEALTHY", "EMPTY")
+        bse_ok = bse_col.health.get("status") in ("HEALTHY", "EMPTY")
+        if not nse_ok and not bse_ok:
+            return jsonify({
+                "success": False,
+                "overall_status": "BOTH_FAILED",
+                "error": "Both NSE and BSE collectors failed",
+                "source_health": health_map,
+            }), 502
+
+        overall = "BOTH_HEALTHY" if (nse_ok and bse_ok) else "PARTIAL_HEALTHY"
+        if nse_ok and bse_ok and len(canonical) == 0:
+            overall = "EMPTY_NO_RECORDS"
+
         return jsonify({
             "success": True,
+            "overall_status": overall,
             "inserted": inserted,
             "canonical_deals": len(canonical),
             "duplicates_removed": dup_count,
             "possible_paired_detected": paired_count,
-            "source_health": screener_state["institutional_source_health"],
+            "source_health": health_map,
         })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
@@ -2497,8 +2513,6 @@ def get_institutional_footprint_endpoint():
         activity = ClientActivityAnalyzer.analyze_symbol(symbol, deals, avg_turnover=eod_metrics.get("avg_turnover"))
         footprint = InstitutionalFootprintScorer.score(activity, eod_metrics=eod_metrics)
         latest_deal_date = deals[0].get("deal_date", "") if deals else ""
-        if footprint and footprint.get("classification") != "INSUFFICIENT_DATA":
-            InstitutionalStockMemory.save_footprint_event(symbol, latest_deal_date, footprint, activity.get("net_disclosed_value", 0.0))
         fwd_returns = EventBacktester.evaluate_event_by_date(daily_df, latest_deal_date)
 
         return jsonify({

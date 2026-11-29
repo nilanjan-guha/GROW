@@ -108,8 +108,8 @@ class InstitutionalStockMemory:
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute(
-            "SELECT * FROM institutional_deals WHERE symbol = ? ORDER BY id DESC LIMIT ?",
-            (clean_sym, limit),
+            "SELECT * FROM institutional_deals WHERE symbol = ?",
+            (clean_sym,),
         )
         rows = [dict(r) for r in cur.fetchall()]
         conn.close()
@@ -122,7 +122,7 @@ class InstitutionalStockMemory:
                 return 0.0
 
         rows.sort(key=lambda r: (_parse_dt(r), r.get("id", 0)), reverse=True)
-        return rows
+        return rows[:limit]
 
     @classmethod
     def save_footprint_event(cls, symbol: str, deal_date: str, footprint: Dict[str, Any], net_val: float) -> None:

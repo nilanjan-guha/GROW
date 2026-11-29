@@ -50,26 +50,41 @@ class BSEDealsCollector:
                     raise ValueError("INVALID_SCHEMA: Unexpected BSE response type")
 
                 enriched = []
+                rejected_count = 0
                 for r in rows:
                     if not isinstance(r, dict):
+                        rejected_count += 1
                         continue
                     sym = str(r.get("SCRIP_NAME") or r.get("ScripName") or r.get("symbol") or "").strip().upper()
+                    client = str(r.get("CLIENT_NAME") or r.get("ClientName") or "").strip()
+                    raw_side = str(r.get("BUY_SELL") or r.get("BuySell") or r.get("SIDE") or "").strip().upper()
+                    deal_date = str(r.get("DEAL_DATE") or r.get("Date") or "").strip()
+                    raw_dt_type = str(r.get("DEAL_TYPE") or r.get("DealType") or r.get("TYPE") or "").strip().upper()
+                    deal_type = "BLOCK" if "BLOCK" in raw_dt_type else ("BULK" if "BULK" in raw_dt_type else "")
                     try:
                         qty = float(str(r.get("QTY") or r.get("Quantity") or 0).replace(",", ""))
                         prc = float(str(r.get("PRICE") or r.get("Price") or 0).replace(",", ""))
                     except (ValueError, TypeError):
+                        rejected_count += 1
                         continue
-                    if not sym or qty <= 0 or prc <= 0:
+                    if (
+                        not sym
+                        or not client
+                        or raw_side not in ("BUY", "SELL", "B", "S", "PURCHASE", "SALE")
+                        or not deal_type
+                        or not deal_date
+                        or qty <= 0
+                        or prc <= 0
+                    ):
+                        rejected_count += 1
                         continue
-                    raw_dt_type = str(r.get("DEAL_TYPE") or r.get("DealType") or r.get("TYPE") or "UNKNOWN").strip().upper()
-                    deal_type = "BLOCK" if "BLOCK" in raw_dt_type else ("BULK" if "BULK" in raw_dt_type else raw_dt_type)
                     rec = {
                         "symbol": sym,
-                        "client_name": str(r.get("CLIENT_NAME") or r.get("ClientName") or "UNKNOWN").strip(),
-                        "buy_sell": str(r.get("BUY_SELL") or r.get("BuySell") or r.get("SIDE") or "").strip().upper(),
+                        "client_name": client,
+                        "buy_sell": raw_side,
                         "quantity": qty,
                         "price": prc,
-                        "date": str(r.get("DEAL_DATE") or r.get("Date") or "").strip(),
+                        "date": deal_date,
                         "type": deal_type,
                         "source": "BSE",
                         "retrieved_at": retrieved_at,
@@ -82,6 +97,7 @@ class BSEDealsCollector:
                     "last_success_ts": retrieved_at,
                     "last_error": None,
                     "record_count": len(enriched),
+                    "rejected_count": rejected_count,
                 })
                 return enriched
             except Exception as e:

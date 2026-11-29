@@ -77,6 +77,21 @@ class TestInstitutionalFootprint(unittest.TestCase):
         self.assertIsNone(res["ret_3d"])
         self.assertIsNone(res["ret_5d"])
 
+    def test_directional_deal_count_excludes_paired_and_unknown(self):
+        deals = [
+            DealNormalizer.normalize_deal({"symbol": "SBIN", "client": "F1", "action": "BUY", "qty": 100, "price": 800, "date": "29-Nov-2026"}, "NSE"),
+            DealNormalizer.normalize_deal({"symbol": "SBIN", "client": "F2", "action": "UNKNOWN", "qty": 200, "price": 800, "date": "29-Nov-2026"}, "NSE"),
+        ]
+        act = ClientActivityAnalyzer.analyze_symbol("SBIN", deals)
+        self.assertEqual(act["deal_count"], 2)
+        self.assertEqual(act["directional_deal_count"], 1)
+
+    def test_eod_missing_columns_returns_unknown(self):
+        from engine.institutional.eod_data_collector import EODDataCollector
+        df = pd.DataFrame({"Open": [100.0, 101.0]})
+        res = EODDataCollector.extract_eod_metrics(df)
+        self.assertEqual(res["status"], "UNKNOWN")
+
 
 if __name__ == "__main__":
     unittest.main()

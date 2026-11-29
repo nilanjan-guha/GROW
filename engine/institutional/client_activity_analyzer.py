@@ -22,6 +22,7 @@ class ClientActivityAnalyzer:
             return {
                 "symbol": clean_sym,
                 "deal_count": 0,
+                "directional_deal_count": 0,
                 "unpaired_buy_qty": 0.0,
                 "unpaired_sell_qty": 0.0,
                 "net_disclosed_qty": 0.0,
@@ -45,6 +46,7 @@ class ClientActivityAnalyzer:
         unpaired_buy_val = 0.0
         unpaired_sell_val = 0.0
         paired_val = 0.0
+        directional_deal_count = 0
 
         for d in sym_deals:
             qty = float(d.get("quantity") or 0.0)
@@ -58,12 +60,14 @@ class ClientActivityAnalyzer:
                 continue
 
             if side == "BUY":
+                directional_deal_count += 1
                 unpaired_buy_qty += qty
                 unpaired_buy_val += val
                 client_buys[client] += qty
                 if dt:
                     client_buy_sessions[client].add(dt)
             elif side == "SELL":
+                directional_deal_count += 1
                 unpaired_sell_qty += qty
                 unpaired_sell_val += val
                 client_sells[client] += qty
@@ -85,6 +89,7 @@ class ClientActivityAnalyzer:
         return {
             "symbol": clean_sym,
             "deal_count": len(sym_deals),
+            "directional_deal_count": directional_deal_count,
             "unpaired_buy_qty": round(unpaired_buy_qty, 2),
             "unpaired_sell_qty": round(unpaired_sell_qty, 2),
             "net_disclosed_qty": net_qty,
