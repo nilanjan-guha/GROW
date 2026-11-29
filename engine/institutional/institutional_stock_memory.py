@@ -113,7 +113,47 @@ class InstitutionalStockMemory:
         )
         rows = [dict(r) for r in cur.fetchall()]
         conn.close()
+
+        def _parse_dt(row):
+            try:
+                import pandas as pd
+                return pd.to_datetime(row.get("deal_date") or "").timestamp()
+            except Exception:
+                return 0.0
+
+        rows.sort(key=lambda r: (_parse_dt(r), r.get("id", 0)), reverse=True)
         return rows
+
+    @classmethod
+    def save_footprint_event(cls, symbol: str, deal_date: str, footprint: Dict[str, Any], net_val: float) -> None:
+        cls.ensure_tables()
+        clean_sym = symbol.replace(".NS", "").replace(".BO", "").strip().upper()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT id FROM institutional_footprints WHERE symbol = ? AND deal_date = ? AND classification = ?",
+            (clean_sym, deal_date, footprint.get("classification")),
+        )
+        if not cur.fetchone():
+            cur.execute(
+                """
+                INSERT INTO institutional_footprints
+                (symbol, deal_date, classification, footprint_score, bias, confidence, net_disclosed_value, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    clean_sym,
+                    deal_date,
+                    footprint.get("classification"),
+                    footprint.get("footprint_score", 0),
+                    footprint.get("bias", "UNKNOWN"),
+                    footprint.get("confidence", "NONE"),
+                    net_val,
+                    time.time(),
+                ),
+            )
+            conn.commit()
+        conn.close()
 
     @classmethod
     def save_source_health(cls, health_map: Dict[str, Dict[str, Any]]) -> None:

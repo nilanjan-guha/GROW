@@ -2438,6 +2438,7 @@ def get_institutional_overview():
         cur.execute("SELECT SUM(CASE WHEN side='BUY' AND is_paired=0 THEN deal_value ELSE 0 END) as buy_val, "
                     "SUM(CASE WHEN side='SELL' AND is_paired=0 THEN deal_value ELSE 0 END) as sell_val, "
                     "SUM(CASE WHEN is_paired=1 THEN deal_value ELSE 0 END) as paired_val, "
+                    "SUM(CASE WHEN is_paired=1 THEN 1 ELSE 0 END) as paired_cnt, "
                     "COUNT(*) as total_deals FROM institutional_deals")
         row = dict(cur.fetchone() or {})
         conn.close()
@@ -2453,7 +2454,8 @@ def get_institutional_overview():
             "success": True,
             "disclosed_buying": round(float(row.get("buy_val") or 0.0), 2),
             "disclosed_selling": round(float(row.get("sell_val") or 0.0), 2),
-            "possible_paired_value": round(float(row.get("paired_val") or 0.0) / 2.0, 2),
+            "possible_paired_value": round(float(row.get("paired_val") or 0.0), 2),
+            "paired_record_count": int(row.get("paired_cnt") or 0),
             "total_deals": int(row.get("total_deals") or 0),
             "source_health": default_health,
         })
@@ -2495,6 +2497,8 @@ def get_institutional_footprint_endpoint():
         activity = ClientActivityAnalyzer.analyze_symbol(symbol, deals, avg_turnover=eod_metrics.get("avg_turnover"))
         footprint = InstitutionalFootprintScorer.score(activity, eod_metrics=eod_metrics)
         latest_deal_date = deals[0].get("deal_date", "") if deals else ""
+        if footprint and footprint.get("classification") != "INSUFFICIENT_DATA":
+            InstitutionalStockMemory.save_footprint_event(symbol, latest_deal_date, footprint, activity.get("net_disclosed_value", 0.0))
         fwd_returns = EventBacktester.evaluate_event_by_date(daily_df, latest_deal_date)
 
         return jsonify({

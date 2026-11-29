@@ -102,7 +102,8 @@ class DealNormalizer:
                     continue
                 di, dj = unique_deals[i], unique_deals[j]
                 if (
-                    di["symbol"] == dj["symbol"]
+                    di["exchange"] == dj["exchange"]
+                    and di["symbol"] == dj["symbol"]
                     and di["deal_date"] == dj["deal_date"]
                     and di["side"] != dj["side"]
                     and di["side"] in ("BUY", "SELL")

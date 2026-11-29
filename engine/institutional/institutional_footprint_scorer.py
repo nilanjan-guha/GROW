@@ -74,11 +74,12 @@ class InstitutionalFootprintScorer:
             if eod_ret is not None and -1.5 <= eod_ret <= 3.0:
                 score += 10
                 evidence.append(f"Controlled price response ({eod_ret:+.2f}%)")
+            is_high_conf = bool(score >= 75 and deal_count >= 3 and rep_buyers and deliv_chg is not None)
             return {
                 "classification": classification,
                 "footprint_score": min(100, score),
                 "bias": "BULLISH",
-                "confidence": "HIGH" if score >= 75 else "MODERATE",
+                "confidence": "HIGH" if is_high_conf else ("MODERATE" if deal_count >= 2 else "LOW"),
                 "evidence": evidence,
             }
 
@@ -96,11 +97,12 @@ class InstitutionalFootprintScorer:
             if eod_ret is not None and -3.0 <= eod_ret <= 1.5:
                 score += 10
                 evidence.append(f"Controlled price response ({eod_ret:+.2f}%)")
+            is_high_conf = bool(score >= 75 and deal_count >= 3 and rep_sellers and deliv_chg is not None)
             return {
                 "classification": classification,
                 "footprint_score": min(100, score),
                 "bias": "BEARISH",
-                "confidence": "HIGH" if score >= 75 else "MODERATE",
+                "confidence": "HIGH" if is_high_conf else ("MODERATE" if deal_count >= 2 else "LOW"),
                 "evidence": evidence,
             }
 

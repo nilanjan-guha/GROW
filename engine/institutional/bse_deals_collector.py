@@ -40,18 +40,35 @@ class BSEDealsCollector:
                 if resp.status_code != 200:
                     raise RuntimeError(f"HTTP {resp.status_code}")
                 data = resp.json()
-                rows = data.get("Table", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+                if isinstance(data, dict):
+                    if "Table" not in data or not isinstance(data["Table"], list):
+                        raise ValueError("INVALID_SCHEMA: BSE response dict missing 'Table' list")
+                    rows = data["Table"]
+                elif isinstance(data, list):
+                    rows = data
+                else:
+                    raise ValueError("INVALID_SCHEMA: Unexpected BSE response type")
 
                 enriched = []
                 for r in rows:
+                    if not isinstance(r, dict):
+                        continue
+                    sym = str(r.get("SCRIP_NAME") or r.get("ScripName") or r.get("symbol") or "").strip().upper()
+                    try:
+                        qty = float(str(r.get("QTY") or r.get("Quantity") or 0).replace(",", ""))
+                        prc = float(str(r.get("PRICE") or r.get("Price") or 0).replace(",", ""))
+                    except (ValueError, TypeError):
+                        continue
+                    if not sym or qty <= 0 or prc <= 0:
+                        continue
                     raw_dt_type = str(r.get("DEAL_TYPE") or r.get("DealType") or r.get("TYPE") or "UNKNOWN").strip().upper()
                     deal_type = "BLOCK" if "BLOCK" in raw_dt_type else ("BULK" if "BULK" in raw_dt_type else raw_dt_type)
                     rec = {
-                        "symbol": str(r.get("SCRIP_NAME") or r.get("ScripName") or r.get("symbol") or "").strip().upper(),
+                        "symbol": sym,
                         "client_name": str(r.get("CLIENT_NAME") or r.get("ClientName") or "UNKNOWN").strip(),
                         "buy_sell": str(r.get("BUY_SELL") or r.get("BuySell") or r.get("SIDE") or "").strip().upper(),
-                        "quantity": r.get("QTY") or r.get("Quantity") or 0,
-                        "price": r.get("PRICE") or r.get("Price") or 0,
+                        "quantity": qty,
+                        "price": prc,
                         "date": str(r.get("DEAL_DATE") or r.get("Date") or "").strip(),
                         "type": deal_type,
                         "source": "BSE",

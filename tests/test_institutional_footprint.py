@@ -51,6 +51,32 @@ class TestInstitutionalFootprint(unittest.TestCase):
         self.assertEqual(res["ret_3d"], 5.0)
         self.assertEqual(res["ret_5d"], 10.0)
 
+    def test_cross_exchange_not_paired_and_confidence_gating(self):
+        raw_nse = DealNormalizer.normalize_deal(
+            {"symbol": "TCS", "client": "Fund A", "action": "BUY", "qty": 1000, "price": 3500.0, "date": "29-Nov-2026"},
+            "NSE",
+        )
+        raw_bse = DealNormalizer.normalize_deal(
+            {"symbol": "TCS", "client_name": "Fund B", "buy_sell": "SELL", "quantity": 1000, "price": 3500.0, "date": "29-Nov-2026"},
+            "BSE",
+        )
+        canonical, dups, paired = DealNormalizer.deduplicate_and_detect_paired([raw_nse, raw_bse])
+        self.assertEqual(dups, 0)
+        self.assertEqual(paired, 0)  # Must NOT pair across NSE and BSE
+
+        # Single deal without delivery data must NOT get HIGH confidence
+        act = ClientActivityAnalyzer.analyze_symbol("TCS", [raw_nse])
+        fp = InstitutionalFootprintScorer.score(act, eod_metrics={"delivery_change_pct": None})
+        self.assertNotEqual(fp["confidence"], "HIGH")
+
+    def test_event_backtester_by_date_incomplete_window(self):
+        idx = pd.to_datetime(["2026-11-27", "2026-11-28", "2026-11-29"])
+        df = pd.DataFrame({"Close": [100.0, 103.0, 106.0]}, index=idx)
+        res = EventBacktester.evaluate_event_by_date(df, "2026-11-27")
+        self.assertEqual(res["ret_1d"], 3.0)
+        self.assertIsNone(res["ret_3d"])
+        self.assertIsNone(res["ret_5d"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,12 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
+    <script>
+        function makeMonogramSvg(sym) {
+            const clean = (sym || 'ST').replace('.NS', '').substring(0, 2).toUpperCase();
+            return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><rect width='44' height='44' rx='12' fill='%23141928' stroke='%236C5CE7' stroke-width='2'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='16' fill='%2348DBFB'>${clean}</text></svg>`;
+        }
+    </script>
 </head>
 
 <body>
@@ -1411,20 +1417,27 @@
                 const nse = sh.NSE || {};
                 const bse = sh.BSE || {};
                 const nseEl = document.getElementById('instNseHealth');
-                nseEl.textContent = nse.status || 'UNKNOWN';
-                nseEl.style.color = nse.status === 'HEALTHY' ? '#00D68F' : (nse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
-                document.getElementById('instNseSub').textContent = nse.record_count !== undefined ? `${nse.record_count} records` : 'No data';
+                const nseStale = nse.last_success_ts && ((Date.now() / 1000 - nse.last_success_ts) > 86400);
+                nseEl.textContent = nseStale ? `${nse.status || 'STALE'} (STALE)` : (nse.status || 'UNKNOWN');
+                nseEl.style.color = nse.status === 'HEALTHY' && !nseStale ? '#00D68F' : (nse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
+                const nseTime = nse.last_success_ts ? new Date(nse.last_success_ts * 1000).toLocaleTimeString('en-IN') : 'Never';
+                document.getElementById('instNseSub').textContent = nse.last_error ? `Err: ${nse.last_error}` : `${nse.record_count ?? 0} rec · ${nseTime}`;
 
                 const bseEl = document.getElementById('instBseHealth');
-                bseEl.textContent = bse.status || 'UNKNOWN';
-                bseEl.style.color = bse.status === 'HEALTHY' ? '#00D68F' : (bse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
-                document.getElementById('instBseSub').textContent = bse.record_count !== undefined ? `${bse.record_count} records` : 'No data';
+                const bseStale = bse.last_success_ts && ((Date.now() / 1000 - bse.last_success_ts) > 86400);
+                bseEl.textContent = bseStale ? `${bse.status || 'STALE'} (STALE)` : (bse.status || 'UNKNOWN');
+                bseEl.style.color = bse.status === 'HEALTHY' && !bseStale ? '#00D68F' : (bse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
+                const bseTime = bse.last_success_ts ? new Date(bse.last_success_ts * 1000).toLocaleTimeString('en-IN') : 'Never';
+                document.getElementById('instBseSub').textContent = bse.last_error ? `Err: ${bse.last_error}` : `${bse.record_count ?? 0} rec · ${bseTime}`;
             } catch (e) {}
         }
 
+        let isRefreshingInst = false;
         async function refreshInstitutionalSources() {
+            if (isRefreshingInst) return;
+            isRefreshingInst = true;
             const btn = document.getElementById('instRefreshBtn');
-            if (btn) btn.textContent = '⏳ Refreshing...';
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Refreshing...'; }
             try {
                 const res = await fetch('/api/institutional/refresh', { method: 'POST' });
                 const d = await res.json();
@@ -1433,7 +1446,8 @@
             } catch (e) {
                 showToast('⚠️ Failed to refresh exchange data', 'bear');
             } finally {
-                if (btn) btn.textContent = '🔄 Refresh Exchanges';
+                isRefreshingInst = false;
+                if (btn) { btn.disabled = false; btn.textContent = '🔄 Refresh Exchanges'; }
             }
         }
 
