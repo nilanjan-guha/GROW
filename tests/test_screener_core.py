@@ -2538,5 +2538,161 @@ class TestIntradayScreenerCore(unittest.TestCase):
         self.assertGreaterEqual(mult_pt, 0.80)
         self.assertLessEqual(mult_pt, 1.25)
 
+    def test_stale_session_exit_date_boundary_and_multiday_feed(self):
+        """
+        P1 / Stale-session exit-date validation:
+        1. Multi-day DataFrame spanning Day 1 and Day 2 must not evaluate Day 2 candles as active intrabar trade candles for a Day 1 signal.
+        2. If Day 1's 15:25 closing candle is present in the multi-day DataFrame, the stale signal squares off as CLOSED_STALE_SESSION at Day 1 close.
+        3. If Day 1's 15:25 closing candle is missing from the multi-day feed, the signal remains ACTIVE (unverified) and does not take Day 2 prices as exit.
+        """
+        import pytz
+        import datetime
+        ist = pytz.timezone("Asia/Kolkata")
+
+        # Day 1: 2026-11-20
+        # Signal at 14:00 IST (14 * 60 = 840 mins -> epoch)
+        dt_sig = ist.localize(datetime.datetime(2026, 11, 20, 14, 0, 0))
+        sig_ts = dt_sig.timestamp()
+
+        # Day 1 15:25 closing candle (start time of final 5m candle)
+        dt_d1_close = ist.localize(datetime.datetime(2026, 11, 20, 15, 25, 0))
+        d1_close_ts = dt_d1_close.timestamp()
+
+        # Day 2: 2026-11-21 09:15 and 09:20 candles
+        dt_d2_1 = ist.localize(datetime.datetime(2026, 11, 21, 9, 15, 0))
+        dt_d2_2 = ist.localize(datetime.datetime(2026, 11, 21, 9, 20, 0))
+
+        # Replay evaluation time: Day 2 at 10:00 IST (past Day 1 market close)
+        eval_time_d2 = ist.localize(datetime.datetime(2026, 11, 21, 10, 0, 0)).timestamp()
+
+        # Test Case 1: Multi-day feed with valid Day 1 15:25 closing candle + Day 2 candles.
+        # Day 2 has an extreme spike (1200.0) that would hit TP if evaluated, but because it's Day 2,
+        # it must NOT evaluate Day 2 candles as intrabar trades and must square off at Day 1 close (1010.0)!
+        sig_id_1 = storage.log_signal({
+            "symbol": "MULTIDAY_TEST1.NS",
+            "direction": "BUY",
+            "entry_price": 1000.0,
+            "stop_loss": 980.0,
+            "target_1": 1050.0,
+            "target_2": 1100.0,
+            "strategy": "MOMENTUM_BREAKOUT",
+            "score": 90,
+            "signal_candle_close_time": sig_ts
+        })
+
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE historical_signals SET timestamp = ?, signal_candle_close_time = ? WHERE id = ?", (sig_ts, sig_ts, sig_id_1))
+        conn.commit()
+        conn.close()
+
+        multiday_df = pd.DataFrame({
+            "Open": [1000.0, 1008.0, 1150.0, 1190.0],
+            "High": [1005.0, 1012.0, 1200.0, 1210.0],
+            "Low":  [995.0, 1005.0, 1140.0, 1180.0],
+            "Close": [1002.0, 1010.0, 1180.0, 1205.0],
+            "Volume": [1000, 1000, 1000, 1000]
+        }, index=[
+            ist.localize(datetime.datetime(2026, 11, 20, 14, 30, 0)),
+            dt_d1_close, # Day 1 15:25 candle with Close 1010.0
+            dt_d2_1,     # Day 2 09:15 candle (High 1200 would hit TP if evaluated!)
+            dt_d2_2      # Day 2 09:20 candle
+        ])
+
+        storage.evaluate_open_outcomes({"MULTIDAY_TEST1.NS": multiday_df}, evaluation_time=eval_time_d2)
+
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT outcome, final_pnl, tp1_hit FROM historical_signals WHERE id = ?", (sig_id_1,))
+        row1 = c.fetchone()
+        conn.close()
+
+        # Must square off as CLOSED_STALE_SESSION with Day 1 close (1010 - 1000 = 10.0)
+        # and NOT hit TP1 from Day 2's price spike!
+        self.assertEqual(row1["outcome"], "CLOSED_STALE_SESSION")
+        self.assertEqual(row1["final_pnl"], 10.0)
+        self.assertEqual(row1["tp1_hit"], 0)
+
+        # Test Case 2: Multi-day feed MISSING Day 1 15:25 closing candle (e.g. only 14:30 Day 1 + Day 2 candles).
+        # Must FAIL CLOSED: remain ACTIVE, and NOT invent an exit using Day 2 prices.
+        sig_id_2 = storage.log_signal({
+            "symbol": "MULTIDAY_TEST2.NS",
+            "direction": "BUY",
+            "entry_price": 1000.0,
+            "stop_loss": 980.0,
+            "target_1": 1050.0,
+            "target_2": 1100.0,
+            "strategy": "MOMENTUM_BREAKOUT",
+            "score": 90,
+            "signal_candle_close_time": sig_ts
+        })
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE historical_signals SET timestamp = ?, signal_candle_close_time = ? WHERE id = ?", (sig_ts, sig_ts, sig_id_2))
+        conn.commit()
+        conn.close()
+
+        multiday_df_missing_close = pd.DataFrame({
+            "Open": [1000.0, 1150.0],
+            "High": [1005.0, 1200.0],
+            "Low":  [995.0, 1140.0],
+            "Close": [1002.0, 1180.0],
+            "Volume": [1000, 1000]
+        }, index=[
+            ist.localize(datetime.datetime(2026, 11, 20, 14, 30, 0)),
+            dt_d2_1 # Day 2 09:15 candle directly, no 15:25 candle on Day 1
+        ])
+
+        storage.evaluate_open_outcomes({"MULTIDAY_TEST2.NS": multiday_df_missing_close}, evaluation_time=eval_time_d2)
+
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT outcome, final_pnl, tp1_hit FROM historical_signals WHERE id = ?", (sig_id_2,))
+        row2 = c.fetchone()
+        conn.close()
+
+        # Must fail-closed and remain ACTIVE without executing Day 2 price
+        self.assertEqual(row2["outcome"], "ACTIVE")
+        self.assertEqual(row2["tp1_hit"], 0)
+
+        # Test Case 3: Single dict candle from Day 2 evaluated on a Day 1 signal
+        # Dict candle is from Day 2, so it must NOT trigger TP or SL transitions
+        sig_id_3 = storage.log_signal({
+            "symbol": "DICT_TEST3.NS",
+            "direction": "BUY",
+            "entry_price": 1000.0,
+            "stop_loss": 980.0,
+            "target_1": 1050.0,
+            "target_2": 1100.0,
+            "strategy": "MOMENTUM_BREAKOUT",
+            "score": 90,
+            "signal_candle_close_time": sig_ts
+        })
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE historical_signals SET timestamp = ?, signal_candle_close_time = ? WHERE id = ?", (sig_ts, sig_ts, sig_id_3))
+        conn.commit()
+        conn.close()
+
+        dict_d2_candle = {
+            "open": 1150.0,
+            "high": 1200.0,
+            "low": 1140.0,
+            "close": 1180.0,
+            "timestamp": dt_d2_1.timestamp(),
+            "is_completed": True
+        }
+        storage.evaluate_open_outcomes({"DICT_TEST3.NS": dict_d2_candle}, evaluation_time=eval_time_d2)
+
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT outcome, tp1_hit FROM historical_signals WHERE id = ?", (sig_id_3,))
+        row3 = c.fetchone()
+        conn.close()
+
+        # Dict candle from subsequent day must not trigger intrabar TP/SL
+        self.assertEqual(row3["outcome"], "ACTIVE")
+        self.assertEqual(row3["tp1_hit"], 0)
+
 if __name__ == '__main__':
     unittest.main()

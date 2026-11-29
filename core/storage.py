@@ -582,24 +582,51 @@ def extract_verified_exit_candle(data, now_ts, target_session_date=None, require
 
     if isinstance(data, pd.DataFrame) and not data.empty:
         try:
-            last_dt = data.index[-1]
-            if not isinstance(last_dt, (pd.Timestamp, datetime.datetime)):
-                last_dt = pd.to_datetime(last_dt)
+            df = data
+            # If target_session_date is specified, find the candle belonging to that session date:
+            # If require_session_close=True, look for the 15:25 candle of that session date.
+            # Otherwise, take the last candle of that session date.
+            target_row = None
+            target_dt = None
 
-            # Normalize to Asia/Kolkata timezone awareness before converting to Unix epoch timestamp:
-            # - If timezone-naive, localize to Asia/Kolkata (prevents machine local timezone skew)
-            # - If timezone-aware with non-IST timezone, convert to Asia/Kolkata
-            if getattr(last_dt, 'tzinfo', None) is None:
-                last_dt = last_dt.tz_localize(ist) if hasattr(last_dt, 'tz_localize') else ist.localize(last_dt)
-            elif str(last_dt.tzinfo) != 'Asia/Kolkata':
-                last_dt = last_dt.tz_convert(ist) if hasattr(last_dt, 'tz_convert') else last_dt.astimezone(ist)
+            # First check if the DataFrame index can be parsed as datetimes
+            # Normalize index to Asia/Kolkata
+            df_work = df.copy()
+            if not pd.api.types.is_datetime64_any_dtype(df_work.index):
+                df_work.index = pd.to_datetime(df_work.index)
 
-            last_ts = last_dt.timestamp() if hasattr(last_dt, 'timestamp') else float(last_dt)
-            last_row = data.iloc[-1]
-            raw_open = last_row.get('Open')
-            raw_high = last_row.get('High')
-            raw_low = last_row.get('Low')
-            raw_close = last_row.get('Close')
+            if df_work.index.tz is None:
+                df_work.index = df_work.index.tz_localize(ist)
+            elif str(df_work.index.tz) != 'Asia/Kolkata':
+                df_work.index = df_work.index.tz_convert(ist)
+
+            if target_session_date is not None:
+                # Filter rows belonging to target_session_date in Asia/Kolkata
+                matching_mask = [d.date() == target_session_date for d in df_work.index]
+                session_df = df_work[matching_mask]
+                if session_df.empty:
+                    return None
+
+                if require_session_close:
+                    # Look specifically for the 15:25 candle (hour=15, minute=25)
+                    close_mask = [(d.hour == 15 and d.minute == 25) for d in session_df.index]
+                    close_df = session_df[close_mask]
+                    if close_df.empty:
+                        return None
+                    target_dt = close_df.index[-1]
+                    target_row = close_df.iloc[-1]
+                else:
+                    target_dt = session_df.index[-1]
+                    target_row = session_df.iloc[-1]
+            else:
+                target_dt = df_work.index[-1]
+                target_row = df_work.iloc[-1]
+
+            last_ts = target_dt.timestamp() if hasattr(target_dt, 'timestamp') else float(target_dt)
+            raw_open = target_row.get('Open')
+            raw_high = target_row.get('High')
+            raw_low = target_row.get('Low')
+            raw_close = target_row.get('Close')
 
             is_valid, c_ts, c_open, c_high, c_low = validate_candle_record(
                 last_ts, raw_open, raw_high, raw_low, now_ts, is_completed_flag=None, enforce_grid=True
@@ -672,6 +699,8 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
         import math
         outcomes_changed = False
         from engine.cost_engine import IndianMarketCosts
+
+        ist = pytz.timezone('Asia/Kolkata')
 
         conn = get_db_connection()
         cursor = conn.cursor()
@@ -852,9 +881,24 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
 
                 # Iterate each completed candle formed strictly after the completed signal candle
                 # P1: Strictly respect replay clock throughout validation; use authoritative 'now' established by evaluation_time
+                # Stale-session exit-date validation: Intraday positions are strictly bound to their original signal date (sig_dt.date()).
+                # If the feed spans multiple days, NEVER evaluate candles from subsequent sessions as live intrabar trade movements.
+                # Stop iterating once candles pass the signal trading session date, deferring to the session square-off logic.
                 for idx, (c_dt, row) in enumerate(df.iterrows()):
                     try:
-                        raw_c_ts = c_dt.timestamp() if hasattr(c_dt, 'timestamp') else float(c_dt)
+                        # Ensure c_dt is timezone-aware in Asia/Kolkata
+                        if getattr(c_dt, 'tzinfo', None) is None:
+                            c_dt_ist = ist.localize(c_dt)
+                        elif str(c_dt.tzinfo) != 'Asia/Kolkata':
+                            c_dt_ist = c_dt.astimezone(ist)
+                        else:
+                            c_dt_ist = c_dt
+
+                        # Cross-session boundary guard for intraday signals:
+                        if c_dt_ist.date() > sig_dt.date():
+                            break
+
+                        raw_c_ts = c_dt_ist.timestamp() if hasattr(c_dt_ist, 'timestamp') else float(c_dt_ist)
                     except Exception:
                         continue
 
@@ -914,6 +958,12 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                 # Unified authoritative candle validation: enforces positive finite ts, mandatory 5-min grid, completion (ts + 300 <= now), completion flag, and OHLC integrity
                 is_valid, c_ts, c_open, c_high, c_low = validate_candle_record(raw_ts, raw_open, raw_high, raw_low, now, is_completed_flag=raw_is_comp, enforce_grid=True)
                 if not is_valid:
+                    continue
+
+                # Stale-session exit-date validation: candle must belong to the signal trading session.
+                # If a single candle dict is from a subsequent day, do not evaluate it as an active intrabar transition.
+                c_candle_dt = datetime.datetime.fromtimestamp(c_ts, ist)
+                if c_candle_dt.date() > sig_dt.date():
                     continue
 
                 if c_ts > last_candle_time and c_ts >= eval_min_time:
