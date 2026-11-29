@@ -2332,13 +2332,17 @@ def get_groww_account_overview():
 
 @app.route("/api/learning/stock-memory")
 def get_learning_stock_memory():
-    """Returns total unique stocks learned and recent stock movement memory from SQLite"""
+    """Returns total unique stocks learned (and verified F&O subset) with per-table query status"""
     try:
         from core.storage import get_db_connection
         conn = get_db_connection()
         cur = conn.cursor()
 
+        fno_set = {str(s).replace(".NS", "").upper() for s in screener_state.get("fno_universe", [])}
         learned_set = set()
+        fno_learned_set = set()
+        table_status = {}
+
         for tbl in ("stock_scan_memory", "trade_post_mortems", "historical_signals", "missed_moves"):
             try:
                 cur.execute(f"SELECT DISTINCT symbol FROM {tbl} WHERE symbol IS NOT NULL")
@@ -2346,23 +2350,40 @@ def get_learning_stock_memory():
                     s = str(r[0]).replace(".NS", "").upper()
                     if s and not s.startswith("TEST") and not s.endswith("_STK"):
                         learned_set.add(s)
-            except Exception:
-                pass
+                        if not fno_set or s in fno_set:
+                            fno_learned_set.add(s)
+                table_status[tbl] = "ok"
+            except Exception as tbl_err:
+                print(f"[STOCK_MEMORY] Query error on {tbl}: {tbl_err}")
+                table_status[tbl] = f"error: {tbl_err}"
 
         recent_memory = []
         try:
             cur.execute("SELECT * FROM stock_scan_memory ORDER BY rowid DESC LIMIT 20")
             recent_memory = [dict(r) for r in cur.fetchall()]
-        except Exception:
-            recent_memory = []
+        except Exception as mem_err:
+            print(f"[STOCK_MEMORY] Recent memory query error: {mem_err}")
+            table_status["stock_scan_memory_recent"] = f"error: {mem_err}"
 
         conn.close()
+        all_failed = all(v != "ok" for v in table_status.values())
+        if all_failed:
+            return jsonify({
+                "success": False,
+                "error": "All stock memory table queries failed",
+                "table_status": table_status
+            }), 500
+
         return jsonify({
             "success": True,
-            "total_stocks_learned": len(learned_set),
+            "total_stocks_learned": len(fno_learned_set) if fno_set else len(learned_set),
+            "all_stocks_learned": len(learned_set),
+            "fno_verified": bool(fno_set),
+            "table_status": table_status,
             "recent_memory": recent_memory
         })
     except Exception as e:
+        print(f"[STOCK_MEMORY] Fatal error: {e}")
         return jsonify({"success": False, "error": str(e)}), 500
 
 if __name__ == "__main__":
