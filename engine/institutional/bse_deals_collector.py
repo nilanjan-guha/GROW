@@ -44,14 +44,16 @@ class BSEDealsCollector:
 
                 enriched = []
                 for r in rows:
+                    raw_dt_type = str(r.get("DEAL_TYPE") or r.get("DealType") or r.get("TYPE") or "UNKNOWN").strip().upper()
+                    deal_type = "BLOCK" if "BLOCK" in raw_dt_type else ("BULK" if "BULK" in raw_dt_type else raw_dt_type)
                     rec = {
                         "symbol": str(r.get("SCRIP_NAME") or r.get("ScripName") or r.get("symbol") or "").strip().upper(),
                         "client_name": str(r.get("CLIENT_NAME") or r.get("ClientName") or "UNKNOWN").strip(),
-                        "buy_sell": str(r.get("DEAL_TYPE") or r.get("BuySell") or "").strip().upper(),
+                        "buy_sell": str(r.get("BUY_SELL") or r.get("BuySell") or r.get("SIDE") or "").strip().upper(),
                         "quantity": r.get("QTY") or r.get("Quantity") or 0,
                         "price": r.get("PRICE") or r.get("Price") or 0,
                         "date": str(r.get("DEAL_DATE") or r.get("Date") or "").strip(),
-                        "type": "BULK",
+                        "type": deal_type,
                         "source": "BSE",
                         "retrieved_at": retrieved_at,
                     }

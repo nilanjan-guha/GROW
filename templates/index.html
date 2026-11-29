@@ -30,6 +30,7 @@
 
                 <div style="display:flex; gap:6px; margin-left:12px;">
                     <button class="tab-btn active" onclick="switchTab('dashboard', this)">🚀 Dashboard</button>
+                    <button class="tab-btn" onclick="switchTab('institutional', this)">🏛️ Institutional Intelligence</button>
                 </div>
             </div>
 
@@ -161,6 +162,56 @@
                             <div class="skeleton" style="height:80px;"></div>
                             <div class="skeleton" style="height:80px;"></div>
                             <div class="skeleton" style="height:80px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- TAB: INSTITUTIONAL INTELLIGENCE -->
+                <div id="tab-institutional" class="tab-content" style="display:none;">
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">NSE Source Health</div>
+                            <div class="metric-value" id="instNseHealth" style="font-size:0.9rem; color:#FECA57;">UNKNOWN</div>
+                            <div class="metric-sub" id="instNseSub">Not refreshed yet</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">BSE Source Health</div>
+                            <div class="metric-value" id="instBseHealth" style="font-size:0.9rem; color:#FECA57;">UNKNOWN</div>
+                            <div class="metric-sub" id="instBseSub">Not refreshed yet</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Disclosed Buying</div>
+                            <div class="metric-value" id="instDisclosedBuy" style="color:#00D68F;">₹0</div>
+                            <div class="metric-sub">Unpaired Disclosed Value</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Disclosed Selling</div>
+                            <div class="metric-value" id="instDisclosedSell" style="color:#FF6B6B;">₹0</div>
+                            <div class="metric-sub" id="instPairedSub">Possible Paired: ₹0</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                                <button class="btn-subtle" id="instRefreshBtn" onclick="refreshInstitutionalSources()">🔄 Refresh Exchanges</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above or click Refresh Exchanges to load stored institutional footprints.</div></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <span>📜 Institutional Event History</span>
+                            <span class="badge badge-neutral" id="instHistoryCount">0 Deals</span>
+                        </div>
+                        <div id="instHistoryContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                            <div class="empty-state"><div class="empty-emoji">📂</div><div>No stored institutional deals for this symbol yet.</div></div>
                         </div>
                     </div>
                 </div>
@@ -565,6 +616,7 @@
             if (target) target.style.display = 'block';
             if (btn) btn.classList.add('active');
 
+            if (tabName === 'institutional') { loadInstitutionalOverview(); }
             if (tabName === 'signals') { loadRecentSignals(); }
             if (tabName === 'performance') { loadPerformanceStats(); loadMissedMoves(); }
             if (tabName === 'learning') { loadLearningTab(); }
@@ -1344,6 +1396,138 @@
                     document.getElementById('dashStocksLearned').innerText = memRes.total_stocks_learned || 0;
                 }
             } catch (e) { }
+        }
+
+        async function loadInstitutionalOverview() {
+            try {
+                const res = await fetch('/api/institutional/overview');
+                const d = await res.json();
+                if (!d.success) return;
+                document.getElementById('instDisclosedBuy').textContent = `₹${Number(d.disclosed_buying || 0).toLocaleString('en-IN')}`;
+                document.getElementById('instDisclosedSell').textContent = `₹${Number(d.disclosed_selling || 0).toLocaleString('en-IN')}`;
+                document.getElementById('instPairedSub').textContent = `Possible Paired: ₹${Number(d.possible_paired_value || 0).toLocaleString('en-IN')}`;
+
+                const sh = d.source_health || {};
+                const nse = sh.NSE || {};
+                const bse = sh.BSE || {};
+                const nseEl = document.getElementById('instNseHealth');
+                nseEl.textContent = nse.status || 'UNKNOWN';
+                nseEl.style.color = nse.status === 'HEALTHY' ? '#00D68F' : (nse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
+                document.getElementById('instNseSub').textContent = nse.record_count !== undefined ? `${nse.record_count} records` : 'No data';
+
+                const bseEl = document.getElementById('instBseHealth');
+                bseEl.textContent = bse.status || 'UNKNOWN';
+                bseEl.style.color = bse.status === 'HEALTHY' ? '#00D68F' : (bse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
+                document.getElementById('instBseSub').textContent = bse.record_count !== undefined ? `${bse.record_count} records` : 'No data';
+            } catch (e) {}
+        }
+
+        async function refreshInstitutionalSources() {
+            const btn = document.getElementById('instRefreshBtn');
+            if (btn) btn.textContent = '⏳ Refreshing...';
+            try {
+                const res = await fetch('/api/institutional/refresh', { method: 'POST' });
+                const d = await res.json();
+                await loadInstitutionalOverview();
+                showToast(d.success ? `✅ Refreshed: ${d.inserted} new deals stored` : `⚠️ Refresh error: ${d.error}`, d.success ? 'bull' : 'bear');
+            } catch (e) {
+                showToast('⚠️ Failed to refresh exchange data', 'bear');
+            } finally {
+                if (btn) btn.textContent = '🔄 Refresh Exchanges';
+            }
+        }
+
+        async function inspectInstitutionalStock() {
+            const sym = (document.getElementById('instSearchInput').value || '').trim().toUpperCase();
+            if (!isValidSymbol(sym)) {
+                showToast('Enter a valid stock symbol (e.g. RELIANCE)', 'bear');
+                return;
+            }
+            const sumEl = document.getElementById('instFootprintSummary');
+            const histEl = document.getElementById('instHistoryContainer');
+            sumEl.textContent = 'Loading stored footprint...';
+            try {
+                const [fpRes, histRes] = await Promise.all([
+                    fetch(`/api/institutional/footprint?symbol=${encodeURIComponent(sym)}`).then(r => r.json()),
+                    fetch(`/api/institutional/history?symbol=${encodeURIComponent(sym)}`).then(r => r.json())
+                ]);
+
+                sumEl.replaceChildren();
+                if (fpRes.success && fpRes.footprint) {
+                    const fp = fpRes.footprint;
+                    const act = fpRes.activity || {};
+                    const eod = fpRes.eod_metrics || {};
+                    const fwd = fpRes.forward_returns || {};
+
+                    const header = document.createElement('div');
+                    header.style.display = 'flex';
+                    header.style.justifyContent = 'space-between';
+                    header.style.alignItems = 'center';
+                    header.style.marginBottom = '10px';
+
+                    const title = document.createElement('span');
+                    title.style.fontWeight = '900';
+                    title.style.fontSize = '1.05rem';
+                    title.textContent = `${sym} — ${fp.classification} (${fp.footprint_score}/100 | Confidence: ${fp.confidence})`;
+
+                    const biasBadge = document.createElement('span');
+                    biasBadge.className = `badge ${fp.bias === 'BULLISH' ? 'badge-bull' : (fp.bias === 'BEARISH' ? 'badge-bear' : 'badge-neutral')}`;
+                    biasBadge.textContent = fp.bias;
+                    header.append(title, biasBadge);
+                    sumEl.appendChild(header);
+
+                    const meta = document.createElement('div');
+                    meta.style.fontSize = '0.78rem';
+                    meta.style.color = '#cbd5e1';
+                    meta.style.marginBottom = '8px';
+                    const delivText = eod.delivery_change_pct !== null && eod.delivery_change_pct !== undefined ? `${eod.delivery_change_pct}%` : 'UNKNOWN';
+                    meta.textContent = `Net Disclosed: ₹${Number(act.net_disclosed_value || 0).toLocaleString('en-IN')} | Delivery Change: ${delivText} | 1D/3D/5D Fwd: ${fwd.ret_1d ?? '--'}% / ${fwd.ret_3d ?? '--'}% / ${fwd.ret_5d ?? '--'}%`;
+                    sumEl.appendChild(meta);
+
+                    (fp.evidence || []).forEach(ev => {
+                        const p = document.createElement('div');
+                        p.style.fontSize = '0.75rem';
+                        p.style.color = '#8B95A5';
+                        p.textContent = `• ${ev}`;
+                        sumEl.appendChild(p);
+                    });
+                } else {
+                    sumEl.textContent = fpRes.error || 'No footprint data available.';
+                }
+
+                histEl.replaceChildren();
+                const deals = (histRes.success && histRes.deals) ? histRes.deals : [];
+                document.getElementById('instHistoryCount').textContent = `${deals.length} Deals`;
+                if (deals.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'empty-state';
+                    empty.textContent = '📂 No stored institutional deals for this symbol.';
+                    histEl.appendChild(empty);
+                } else {
+                    deals.forEach(deal => {
+                        const row = document.createElement('div');
+                        row.className = 'trade-history-row';
+                        const c1 = document.createElement('span');
+                        c1.textContent = `${deal.deal_date || '--'} (${deal.exchange || '--'})`;
+                        const c2 = document.createElement('span');
+                        c2.style.fontWeight = '700';
+                        c2.textContent = deal.client_name || 'UNKNOWN';
+                        const c3 = document.createElement('span');
+                        c3.className = `badge ${deal.side === 'BUY' ? 'badge-bull' : (deal.side === 'SELL' ? 'badge-bear' : 'badge-neutral')}`;
+                        c3.textContent = `${deal.side} ${deal.deal_type || ''}`;
+                        const c4 = document.createElement('span');
+                        c4.textContent = `${Number(deal.quantity || 0).toLocaleString('en-IN')} @ ${formatPrice(deal.price)}`;
+                        const c5 = document.createElement('span');
+                        c5.style.fontSize = '0.7rem';
+                        c5.style.color = deal.is_paired ? '#FECA57' : '#8B95A5';
+                        c5.textContent = deal.pairing_status || (deal.is_paired ? 'POSSIBLE_PAIRED_TRANSFER' : 'UNPAIRED');
+                        row.append(c1, c2, c3, c4, c5);
+                        histEl.appendChild(row);
+                    });
+                }
+            } catch (e) {
+                sumEl.textContent = 'Error loading institutional footprint.';
+            }
         }
 
         // --- Init ---

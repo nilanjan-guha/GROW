@@ -27,8 +27,23 @@ class InstitutionalStockMemory:
                 deal_value REAL,
                 deal_date TEXT,
                 is_paired INTEGER DEFAULT 0,
+                pairing_status TEXT DEFAULT 'UNPAIRED',
                 checksum TEXT UNIQUE,
                 retrieved_at REAL
+            )
+        """)
+        try:
+            cur.execute("ALTER TABLE institutional_deals ADD COLUMN pairing_status TEXT DEFAULT 'UNPAIRED'")
+        except sqlite3.OperationalError:
+            pass
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS institutional_source_health (
+                source TEXT PRIMARY KEY,
+                status TEXT,
+                last_success_ts REAL,
+                last_error TEXT,
+                record_count INTEGER DEFAULT 0,
+                updated_at REAL
             )
         """)
         cur.execute("""
@@ -59,8 +74,8 @@ class InstitutionalStockMemory:
                 cur.execute(
                     """
                     INSERT OR IGNORE INTO institutional_deals
-                    (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, is_paired, checksum, retrieved_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, is_paired, pairing_status, checksum, retrieved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         d.get("symbol"),
@@ -73,6 +88,7 @@ class InstitutionalStockMemory:
                         d.get("deal_value", 0.0),
                         d.get("deal_date", ""),
                         1 if d.get("is_paired") else 0,
+                        d.get("pairing_status", "UNPAIRED"),
                         d.get("checksum"),
                         now,
                     ),
@@ -98,3 +114,36 @@ class InstitutionalStockMemory:
         rows = [dict(r) for r in cur.fetchall()]
         conn.close()
         return rows
+
+    @classmethod
+    def save_source_health(cls, health_map: Dict[str, Dict[str, Any]]) -> None:
+        cls.ensure_tables()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        now = time.time()
+        for src, h in health_map.items():
+            cur.execute(
+                """
+                INSERT INTO institutional_source_health (source, status, last_success_ts, last_error, record_count, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source) DO UPDATE SET
+                    status=excluded.status,
+                    last_success_ts=COALESCE(excluded.last_success_ts, institutional_source_health.last_success_ts),
+                    last_error=excluded.last_error,
+                    record_count=excluded.record_count,
+                    updated_at=excluded.updated_at
+                """,
+                (src, h.get("status", "UNKNOWN"), h.get("last_success_ts"), h.get("last_error"), h.get("record_count", 0), now),
+            )
+        conn.commit()
+        conn.close()
+
+    @classmethod
+    def get_source_health(cls) -> Dict[str, Dict[str, Any]]:
+        cls.ensure_tables()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM institutional_source_health")
+        res = {r["source"]: dict(r) for r in cur.fetchall()}
+        conn.close()
+        return res

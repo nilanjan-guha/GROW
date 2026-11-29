@@ -2409,10 +2409,12 @@ def refresh_institutional_data():
         canonical, dup_count, paired_count = DealNormalizer.deduplicate_and_detect_paired(normalized)
         inserted = InstitutionalStockMemory.save_canonical_deals(canonical)
 
-        screener_state["institutional_source_health"] = {
+        health_map = {
             "NSE": nse_col.health,
             "BSE": bse_col.health,
         }
+        InstitutionalStockMemory.save_source_health(health_map)
+        screener_state["institutional_source_health"] = health_map
         return jsonify({
             "success": True,
             "inserted": inserted,
@@ -2439,16 +2441,21 @@ def get_institutional_overview():
                     "COUNT(*) as total_deals FROM institutional_deals")
         row = dict(cur.fetchone() or {})
         conn.close()
+        persisted_health = InstitutionalStockMemory.get_source_health()
+        default_health = {
+            "NSE": {"source": "NSE", "status": "UNKNOWN"},
+            "BSE": {"source": "BSE", "status": "UNKNOWN"},
+        }
+        for k, v in persisted_health.items():
+            default_health[k] = v
+
         return jsonify({
             "success": True,
             "disclosed_buying": round(float(row.get("buy_val") or 0.0), 2),
             "disclosed_selling": round(float(row.get("sell_val") or 0.0), 2),
-            "possible_paired_value": round(float(row.get("paired_val") or 0.0), 2),
+            "possible_paired_value": round(float(row.get("paired_val") or 0.0) / 2.0, 2),
             "total_deals": int(row.get("total_deals") or 0),
-            "source_health": screener_state.get("institutional_source_health", {
-                "NSE": {"source": "NSE", "status": "UNKNOWN"},
-                "BSE": {"source": "BSE", "status": "UNKNOWN"},
-            }),
+            "source_health": default_health,
         })
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
@@ -2487,7 +2494,8 @@ def get_institutional_footprint_endpoint():
         eod_metrics = EODDataCollector.extract_eod_metrics(daily_df)
         activity = ClientActivityAnalyzer.analyze_symbol(symbol, deals, avg_turnover=eod_metrics.get("avg_turnover"))
         footprint = InstitutionalFootprintScorer.score(activity, eod_metrics=eod_metrics)
-        fwd_returns = EventBacktester.evaluate_forward_returns(daily_df, len(daily_df) - 6) if daily_df is not None and len(daily_df) >= 6 else {"ret_1d": None, "ret_3d": None, "ret_5d": None}
+        latest_deal_date = deals[0].get("deal_date", "") if deals else ""
+        fwd_returns = EventBacktester.evaluate_event_by_date(daily_df, latest_deal_date)
 
         return jsonify({
             "success": True,
