@@ -197,24 +197,13 @@
                         </div>
                     </div>
 
-                    <div class="card" style="margin-bottom:14px;">
-                        <div class="card-header">
-                            <span>🔍 Stock Footprint Explorer</span>
-                            <div style="display:flex; gap:8px; align-items:center;">
-                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
-                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
-                                <button class="btn-subtle" id="instRefreshBtn" onclick="refreshInstitutionalSources()">🔄 Refresh Exchanges</button>
-                            </div>
-                        </div>
-                        <div id="instFootprintSummary" style="margin-top:12px;">
-                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above or click Refresh Exchanges to load stored institutional footprints.</div></div>
-                        </div>
-                    </div>
-
                     <div class="card">
                         <div class="card-header">
-                            <span>📜 Institutional Event History</span>
-                            <span class="badge badge-neutral" id="instHistoryCount">0 Deals</span>
+                            <span>📜 F&O Institutional Event History</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <span class="badge badge-neutral" id="instHistoryCount">0 Deals</span>
+                                <button class="btn-subtle" id="instRefreshBtn" onclick="refreshInstitutionalSources()">🔄 Refresh Exchanges</button>
+                            </div>
                         </div>
                         <div id="instHistoryContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
                             <div class="empty-state"><div class="empty-emoji">📂</div><div>No stored institutional deals for this symbol yet.</div></div>

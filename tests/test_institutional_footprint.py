@@ -133,6 +133,53 @@ class TestInstitutionalFootprint(unittest.TestCase):
         self.assertEqual(col.health["status"], "PARTIAL")
         self.assertEqual(col.health["rejected_count"], 1)
 
+    def test_eod_invalid_previous_session_and_zero_volume(self):
+        from engine.institutional.eod_data_collector import EODDataCollector
+        df_bad_prev = pd.DataFrame({"Close": [100.0, float("nan"), 105.0], "Volume": [1000, 1000, 1500]})
+        self.assertEqual(EODDataCollector.extract_eod_metrics(df_bad_prev)["status"], "UNKNOWN")
+
+        df_zero_vol = pd.DataFrame({"Close": [100.0, 105.0], "Volume": [1000, 0]})
+        self.assertEqual(EODDataCollector.extract_eod_metrics(df_zero_vol)["status"], "UNKNOWN")
+
+    def test_legacy_deal_date_iso_migration_and_ordering(self):
+        import sqlite3
+        from core.storage import get_db_connection
+        from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
+
+        InstitutionalStockMemory.ensure_tables()
+        conn = get_db_connection()
+        cur = conn.cursor()
+        # Insert legacy rows with NULL deal_date_iso
+        cur.execute("DELETE FROM institutional_deals WHERE symbol = 'TESTMIG'")
+        cur.execute(
+            "INSERT INTO institutional_deals (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+            ("TESTMIG", "C1", "NSE", "BULK", "BUY", 10, 100, 1000, "2026-11-20", "mig_chk_1"),
+        )
+        cur.execute(
+            "INSERT INTO institutional_deals (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+            ("TESTMIG", "C2", "NSE", "BULK", "BUY", 10, 100, 1000, "invalid-date", "mig_chk_2"),
+        )
+        cur.execute(
+            "INSERT INTO institutional_deals (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+            ("TESTMIG", "C3", "NSE", "BULK", "BUY", 10, 100, 1000, "2026-11-28", "mig_chk_3"),
+        )
+        conn.commit()
+        conn.close()
+
+        # Trigger backfill
+        InstitutionalStockMemory.ensure_tables()
+        hist = InstitutionalStockMemory.get_stock_history("TESTMIG", limit=10)
+        self.assertEqual(len(hist), 3)
+        self.assertEqual(hist[0]["deal_date"], "2026-11-28")
+        self.assertEqual(hist[1]["deal_date"], "2026-11-20")
+        self.assertEqual(hist[2]["deal_date_iso"], "")
+
+        # Cleanup
+        conn = get_db_connection()
+        conn.execute("DELETE FROM institutional_deals WHERE symbol = 'TESTMIG'")
+        conn.commit()
+        conn.close()
+
 
 if __name__ == "__main__":
     unittest.main()

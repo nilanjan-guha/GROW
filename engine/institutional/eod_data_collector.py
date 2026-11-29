@@ -41,8 +41,16 @@ class EODDataCollector:
             "volume": pd.to_numeric(daily_df[vol_col].squeeze(), errors="coerce"),
         }).replace([np.inf, -np.inf], np.nan)
 
-        # Latest trading session must be valid; never silently drop an invalid latest bar
-        if len(aligned) < 2 or aligned.iloc[-1].isna().any() or aligned.iloc[-1]["close"] <= 0 or aligned.iloc[-1]["volume"] <= 0:
+        # Latest two consecutive trading sessions must both be valid; never compare against an older session
+        if (
+            len(aligned) < 2
+            or aligned.iloc[-1].isna().any()
+            or aligned.iloc[-2].isna().any()
+            or aligned.iloc[-1]["close"] <= 0
+            or aligned.iloc[-1]["volume"] <= 0
+            or aligned.iloc[-2]["close"] <= 0
+            or aligned.iloc[-2]["volume"] <= 0
+        ):
             return {
                 "status": "UNKNOWN",
                 "close": None,
