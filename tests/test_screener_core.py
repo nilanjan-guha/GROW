@@ -382,6 +382,24 @@ class TestIntradayScreenerCore(unittest.TestCase):
         self.assertIn("top_bullish", ranked)
         self.assertIn("top_bearish", ranked)
 
+        # Verify decoupled 3-tier metrics presence
+        self.assertIn("opportunity_score", res)
+        self.assertIn("confirmation_score", res)
+        self.assertIn("win_probability", res)
+        self.assertGreaterEqual(res["win_probability"], 35.0)
+        self.assertLessEqual(res["win_probability"], 75.0)
+
+        # Verify that is_actionable in watchlist preserves candidate's original is_actionable flag (P1 Bug Fix)
+        # Even if stage is CONFIRMED, if is_actionable was False, watchlist must preserve False!
+        cand_non_actionable = dict(res)
+        cand_non_actionable["is_actionable"] = False
+        cand_non_actionable["stage"] = "CONFIRMED"
+        ranked_custom = OpportunityRankingEngine.rank_top_opportunities([cand_non_actionable], top_n=1)
+        if ranked_custom["top_bullish"]:
+            self.assertFalse(ranked_custom["top_bullish"][0]["is_actionable"])
+        if ranked_custom["top_bearish"]:
+            self.assertFalse(ranked_custom["top_bearish"][0]["is_actionable"])
+
     def test_early_warning_preparation_mode(self):
         from engine.momentum_ignition_engine import MomentumIgnitionEngine
         prep = MomentumIgnitionEngine.detect_early_warning_preparation(self.df_5m, vwap=1000.0)

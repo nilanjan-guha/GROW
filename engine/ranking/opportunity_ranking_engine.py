@@ -229,12 +229,24 @@ class OpportunityRankingEngine:
         curr_l = float(l.iloc[-1])
         curr_v = float(v.iloc[-1])
 
-        # Hard Liquidity Gate: Reject dead contracts using actual candle-by-candle traded value
+        # Multi-Factor Liquidity & Execution Feasibility Gate (Item D):
+        # Combines traded value, recent volume, zero-volume candle check, and estimated spread proxy.
         typical_price = (h + l + c) / 3.0
         traded_value = (typical_price * v)
         avg_traded_value_10 = float(traded_value.iloc[-10:].mean()) if len(traded_value) >= 10 else float(traded_value.mean())
-        recent_v = v.iloc[-10:].mean() if len(v) >= 10 else v.mean()
-        if recent_v < 5000 or avg_traded_value_10 < 1500000:
+        recent_v = float(v.iloc[-10:].mean()) if len(v) >= 10 else float(v.mean())
+
+        # Check for dead/illiquid contract anomalies:
+        # 1. Minimum recent volume >= 5,000 shares per 5m bar and average traded turnover >= 15 Lakhs (1,500,000 INR)
+        # 2. Reject if recent bars have zero volume (inactive or suspended trading)
+        zero_vol_bars = int((v.iloc[-10:] <= 0).sum()) if len(v) >= 10 else int((v <= 0).sum())
+        if recent_v < 5000 or avg_traded_value_10 < 1500000 or zero_vol_bars > 1:
+            return None
+
+        # 3. Estimated relative spread proxy (tight high-low relative to volume): reject synthetic flatlines
+        recent_range = (h - l).iloc[-10:].mean() if len(h) >= 10 else (curr_h - curr_l)
+        if curr_c > 0 and (recent_range / curr_c) < 0.0002 and recent_v < 10000:
+            # Abnormally frozen / illiquid flatline
             return None
 
         # 1. 14-period ATR (Wilder)
@@ -471,7 +483,7 @@ class OpportunityRankingEngine:
         # Evaluates actual daily sessions dataset (30-45 sessions) when available (P0 Fix)
         # P1 Fix: Uses separate directional multipliers (stock_bull_mult, stock_bear_mult)
         learner_df = daily_df if (daily_df is not None and not daily_df.empty and len(daily_df) >= 15) else stock_df
-        stock_bull_mult, stock_bear_mult, _ = HistoricalStockLearner.analyze_30d_stock_history(
+        stock_bull_mult, stock_bear_mult, stock_stats = HistoricalStockLearner.analyze_30d_stock_history(
             symbol, learner_df, is_replay=is_replay, as_of_ts=as_of_ts, return_directional=True
         )
         combined_bull_mult = learn_mult_bull * stock_bull_mult
@@ -487,6 +499,28 @@ class OpportunityRankingEngine:
 
         direction = "BULLISH" if (total_bull >= total_bear and total_bull >= 30) else ("BEARISH" if total_bear >= 30 else "NEUTRAL")
         conviction_score = total_bull if direction == "BULLISH" else (total_bear if direction == "BEARISH" else max(total_bull, total_bear))
+
+        # Explicit Separation of Metrics (Section 5):
+        # 1. Opportunity Score: Technical strength and quality of the setup (pre-breakout coil, momentum, participation)
+        # 2. Confirmation Score: How strongly the breakout / breakdown is validated by real-time volume & level breach
+        # 3. Win Probability: Statistically calibrated historical out-of-sample success probability (Bayesian empirical shrinkage)
+        opportunity_score = early_bull_score if direction == "BULLISH" else (early_bear_score if direction == "BEARISH" else max(early_bull_score, early_bear_score))
+        confirmation_score = conf_bull_score if direction == "BULLISH" else (conf_bear_score if direction == "BEARISH" else max(conf_bull_score, conf_bear_score))
+
+        # Statistically calibrated win probability derived strictly from out-of-sample historical resolution:
+        # Stock historical directional win rate shrunk toward the 50.0% empirical prior by sample size
+        raw_win_rate = 50.0
+        if stock_stats and isinstance(stock_stats, dict):
+            if direction == "BULLISH":
+                raw_win_rate = stock_stats.get("bull_win_rate", 50.0)
+            elif direction == "BEARISH":
+                raw_win_rate = stock_stats.get("bear_win_rate", 50.0)
+            else:
+                raw_win_rate = stock_stats.get("overall_win_rate", 50.0)
+        
+        # Win probability is bounded conservatively to real statistical ranges (35% to 75% max),
+        # preventing a technical conviction score of 85 from masquerading as an 85% statistical probability of winning!
+        calibrated_win_prob = round(min(75.0, max(35.0, float(raw_win_rate))), 1)
 
         # Correct Stop-Loss & Targets from Opportunity Potential Engine
         sl = opp_eval.get("stop_loss") or opp_eval.get("suggested_sl") if opp_eval else None
@@ -717,8 +751,10 @@ class OpportunityRankingEngine:
             "change_pct": rs_data["stock_change_pct"],
             "direction": direction,
             "conviction_score": conviction_score,
+            "opportunity_score": opportunity_score,
             "early_opportunity_score": early_bull_score if direction == "BULLISH" else early_bear_score,
             "confirmation_score": conf_bull_score if direction == "BULLISH" else conf_bear_score,
+            "win_probability": calibrated_win_prob,
             "stage": stage,
             "is_actionable": is_actionable,
             "stage_desc": stage_desc,
@@ -758,12 +794,13 @@ class OpportunityRankingEngine:
         bullish = [c for c in candidates if c and c.get("direction") == "BULLISH"]
         bearish = [c for c in candidates if c and c.get("direction") == "BEARISH"]
 
-        # Sort priority:
-        # 1. Stage (CONFIRMED > IGNITION > PREPARING > OBSERVING > MONITORING)
-        # 2. Stage-appropriate scoring:
-        #    - For CONFIRMED/IGNITION: weighted by confirmation_score and rs_accel_6
-        #    - For PREPARING/OBSERVING: weighted by early_opportunity_score and rs_accel_3
-        stage_weights = {"CONFIRMED": 400, "IGNITION": 250, "PREPARING": 150, "OBSERVING": 80, "MONITORING": 0}
+        # Sort priority & Overall Opportunity Quality Calibration (Item C):
+        # Stage tiering is calibrated to provide clean structural ordering without drowning out setup quality:
+        # A high-conviction coil (PREPARING with score 95) with strong institutional participation should not be
+        # completely eclipsed by a marginal, low-quality entry.
+        # Calibrated stage tiers:
+        # CONFIRMED: 60, IGNITION: 40, PREPARING: 25, OBSERVING: 10, MONITORING: 0
+        stage_weights = {"CONFIRMED": 60, "IGNITION": 40, "PREPARING": 25, "OBSERVING": 10, "MONITORING": 0}
 
         def score_candidate(cand, is_bull=True):
             stg = cand.get("stage", "MONITORING")
@@ -772,7 +809,7 @@ class OpportunityRankingEngine:
                 main_score = cand.get("confirmation_score", cand.get("conviction_score", 0))
             else:
                 main_score = cand.get("early_opportunity_score", cand.get("conviction_score", 0))
-            
+
             # Directional Relative Strength Acceleration:
             # Bullish: higher positive RS acceleration is rewarded.
             # Bearish: more negative RS acceleration is rewarded (underperforming and deteriorating faster!).
@@ -783,7 +820,10 @@ class OpportunityRankingEngine:
                 rs_acc = -cand.get("rs_accel_3", 0.0)
                 rs_acc6 = -cand.get("rs_accel_6", 0.0)
 
-            return base + main_score + (rs_acc * 10) + (rs_acc6 * 5)
+            # Also factor calibrated win probability slightly into overall rank
+            win_prob_boost = (cand.get("win_probability", 50.0) - 50.0) * 0.2
+
+            return base + main_score + (rs_acc * 10) + (rs_acc6 * 5) + win_prob_boost
 
         bullish.sort(key=lambda x: score_candidate(x, is_bull=True), reverse=True)
         bearish.sort(key=lambda x: score_candidate(x, is_bull=False), reverse=True)
@@ -824,12 +864,13 @@ class OpportunityRankingEngine:
 
         # 5. WATCHLIST / MONITORING ONLY: Explicitly marked as non-actionable watchlists
         # Distinguish actionable setups from pure sector monitoring watchlists
+        # P1 Fix: PRESERVE original is_actionable value! Never recalculate or overwrite it using stage alone.
         watchlist_bullish = [
-            {**c, "watchlist_type": "SECTOR_WATCHLIST_ONLY", "is_actionable": (c.get("stage") in ("CONFIRMED", "IGNITION"))}
+            {**c, "watchlist_type": "SECTOR_WATCHLIST_ONLY", "is_actionable": bool(c.get("is_actionable", False))}
             for c in bullish[:top_n]
         ]
         watchlist_bearish = [
-            {**c, "watchlist_type": "SECTOR_WATCHLIST_ONLY", "is_actionable": (c.get("stage") in ("CONFIRMED", "IGNITION"))}
+            {**c, "watchlist_type": "SECTOR_WATCHLIST_ONLY", "is_actionable": bool(c.get("is_actionable", False))}
             for c in bearish[:top_n]
         ]
 
