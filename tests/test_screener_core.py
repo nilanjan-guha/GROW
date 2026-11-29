@@ -385,9 +385,10 @@ class TestIntradayScreenerCore(unittest.TestCase):
         # Verify decoupled 3-tier metrics presence
         self.assertIn("opportunity_score", res)
         self.assertIn("confirmation_score", res)
-        self.assertIn("win_probability", res)
-        self.assertGreaterEqual(res["win_probability"], 35.0)
-        self.assertLessEqual(res["win_probability"], 75.0)
+        self.assertIn("historical_win_rate", res)
+        self.assertIn("resolved_samples", res)
+        self.assertGreaterEqual(res["historical_win_rate"], 30.0)
+        self.assertLessEqual(res["historical_win_rate"], 80.0)
 
         # Verify that is_actionable in watchlist preserves candidate's original is_actionable flag (P1 Bug Fix)
         # Even if stage is CONFIRMED, if is_actionable was False, watchlist must preserve False!

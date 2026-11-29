@@ -190,16 +190,24 @@ class OpportunityRankingEngine:
         }
 
     @staticmethod
-    def evaluate_stock_opportunity(stock_df, symbol, sector_name="GENERAL", sector_change=0.0, nifty_df=None, vwap=None, opp_eval=None, time_slot_rvol=None, rvol_obs=0, is_liquid=True, sector_df=None, is_replay=False, as_of_ts=None, daily_df=None):
+    def evaluate_stock_opportunity(stock_df, symbol, sector_name="GENERAL", sector_change=0.0, nifty_df=None, vwap=None, opp_eval=None, time_slot_rvol=None, rvol_obs=0, is_liquid=True, sector_df=None, is_replay=False, as_of_ts=None, daily_df=None, market_depth=None, liquidity_config=None):
         """
         Computes comprehensive quantitative opportunity score, breakout proximity, and prediction stage.
         Enforces hard liquidity and candle alignment gates.
+        Supports configurable volume/turnover thresholds and live order-book depth / spread checks when available.
         """
         if not is_liquid:
             return None
 
         if stock_df is None or stock_df.empty or len(stock_df) < 5:
             return None
+
+        # Configurable liquidity thresholds with sensible defaults (allows tiering by stock market cap / F&O segment)
+        liq_cfg = liquidity_config or {}
+        min_recent_v = float(liq_cfg.get("min_recent_volume", 5000))
+        min_avg_turnover = float(liq_cfg.get("min_avg_turnover", 1500000))  # 15 Lakhs default
+        max_zero_vol_bars = int(liq_cfg.get("max_zero_vol_bars", 1))
+        max_allowed_spread_pct = float(liq_cfg.get("max_bid_ask_spread_pct", 0.35)) # 0.35% max spread
 
         # Ensure single-level columns
         if isinstance(stock_df.columns, pd.MultiIndex):
@@ -229,21 +237,37 @@ class OpportunityRankingEngine:
         curr_l = float(l.iloc[-1])
         curr_v = float(v.iloc[-1])
 
-        # Multi-Factor Liquidity & Execution Feasibility Gate (Item D):
-        # Combines traded value, recent volume, zero-volume candle check, and estimated spread proxy.
+        # Multi-Factor Liquidity & Execution Feasibility Gate:
+        # Combines configurable traded turnover, recent volume, zero-volume candle check, and actual order book depth if present.
         typical_price = (h + l + c) / 3.0
         traded_value = (typical_price * v)
         avg_traded_value_10 = float(traded_value.iloc[-10:].mean()) if len(traded_value) >= 10 else float(traded_value.mean())
         recent_v = float(v.iloc[-10:].mean()) if len(v) >= 10 else float(v.mean())
 
         # Check for dead/illiquid contract anomalies:
-        # 1. Minimum recent volume >= 5,000 shares per 5m bar and average traded turnover >= 15 Lakhs (1,500,000 INR)
+        # 1. Configurable recent volume and turnover threshold
         # 2. Reject if recent bars have zero volume (inactive or suspended trading)
         zero_vol_bars = int((v.iloc[-10:] <= 0).sum()) if len(v) >= 10 else int((v <= 0).sum())
-        if recent_v < 5000 or avg_traded_value_10 < 1500000 or zero_vol_bars > 1:
+        if recent_v < min_recent_v or avg_traded_value_10 < min_avg_turnover or zero_vol_bars > max_zero_vol_bars:
             return None
 
-        # 3. Estimated relative spread proxy (tight high-low relative to volume): reject synthetic flatlines
+        # 3. Execution check via real bid-ask spread and order-book depth (when market_depth dict is available)
+        # market_depth format: {"best_bid": 100.0, "best_ask": 100.1, "total_bid_qty": 50000, "total_ask_qty": 45000}
+        if market_depth and isinstance(market_depth, dict):
+            best_bid = float(market_depth.get("best_bid", 0.0) or 0.0)
+            best_ask = float(market_depth.get("best_ask", 0.0) or 0.0)
+            if best_bid > 0 and best_ask > 0 and best_ask >= best_bid:
+                spread_pct = ((best_ask - best_bid) / best_bid) * 100.0
+                if spread_pct > max_allowed_spread_pct:
+                    # Wide illiquid bid-ask spread: reject execution
+                    return None
+            total_bids = float(market_depth.get("total_bid_qty", 0.0) or 0.0)
+            total_asks = float(market_depth.get("total_ask_qty", 0.0) or 0.0)
+            if total_bids > 0 and total_asks > 0 and (total_bids + total_asks) < 1000:
+                # Thin order book: reject execution
+                return None
+
+        # 4. Estimated relative spread proxy (tight high-low relative to volume): reject synthetic flatlines
         recent_range = (h - l).iloc[-10:].mean() if len(h) >= 10 else (curr_h - curr_l)
         if curr_c > 0 and (recent_range / curr_c) < 0.0002 and recent_v < 10000:
             # Abnormally frozen / illiquid flatline
@@ -480,12 +504,20 @@ class OpportunityRankingEngine:
         learn_mult_bear = AdaptiveTradeLearner.get_pattern_multiplier(strat_key, "BEARISH", as_of_ts=as_of_ts)
 
         # 30-day stock personality multiplier (rewards clean movers, penalizes wick traps)
-        # Evaluates actual daily sessions dataset (30-45 sessions) when available (P0 Fix)
-        # P1 Fix: Uses separate directional multipliers (stock_bull_mult, stock_bear_mult)
-        learner_df = daily_df if (daily_df is not None and not daily_df.empty and len(daily_df) >= 15) else stock_df
-        stock_bull_mult, stock_bear_mult, stock_stats = HistoricalStockLearner.analyze_30d_stock_history(
-            symbol, learner_df, is_replay=is_replay, as_of_ts=as_of_ts, return_directional=True
-        )
+        # P1 Fix: Explicitly distinguish daily-history learning from 5-minute intraday replay.
+        # If daily_df is not provided or insufficient (< 15 sessions), DO NOT silently substitute 5m stock_df.
+        # Set daily learning to neutral (1.0) and empty stats, keeping 5m intraday analysis cleanly segregated.
+        stock_bull_mult = 1.0
+        stock_bear_mult = 1.0
+        stock_stats = {}
+        if daily_df is not None and not daily_df.empty and len(daily_df) >= 15:
+            stock_bull_mult, stock_bear_mult, stock_stats = HistoricalStockLearner.analyze_30d_stock_history(
+                symbol, daily_df, is_replay=is_replay, as_of_ts=as_of_ts, return_directional=True
+            )
+        elif is_replay:
+            # During historical replay, analyze_30d_stock_history can be run if stock_df is explicitly a daily historical dataset
+            pass
+
         combined_bull_mult = learn_mult_bull * stock_bull_mult
         combined_bear_mult = learn_mult_bear * stock_bear_mult
 
@@ -503,24 +535,36 @@ class OpportunityRankingEngine:
         # Explicit Separation of Metrics (Section 5):
         # 1. Opportunity Score: Technical strength and quality of the setup (pre-breakout coil, momentum, participation)
         # 2. Confirmation Score: How strongly the breakout / breakdown is validated by real-time volume & level breach
-        # 3. Win Probability: Statistically calibrated historical out-of-sample success probability (Bayesian empirical shrinkage)
+        # 3. Historical Win Rate: Empirically shrunken historical breakout success rate with documented Bayesian Beta-Binomial prior
         opportunity_score = early_bull_score if direction == "BULLISH" else (early_bear_score if direction == "BEARISH" else max(early_bull_score, early_bear_score))
         confirmation_score = conf_bull_score if direction == "BULLISH" else (conf_bear_score if direction == "BEARISH" else max(conf_bull_score, conf_bear_score))
 
-        # Statistically calibrated win probability derived strictly from out-of-sample historical resolution:
-        # Stock historical directional win rate shrunk toward the 50.0% empirical prior by sample size
-        raw_win_rate = 50.0
+        # P0 Fix: Bayesian win-rate estimation with documented prior Beta(alpha=10, beta=10) (prior mean = 50.0%)
+        # Posterior mean = (wins + alpha) / (total_resolved + alpha + beta)
+        # Returns the actual resolved sample count and labels it historical_win_rate (not uncalibrated win_probability).
+        prior_alpha = 10.0
+        prior_beta = 10.0
+        resolved_samples = 0
+        historical_wins = 0
+
         if stock_stats and isinstance(stock_stats, dict):
             if direction == "BULLISH":
-                raw_win_rate = stock_stats.get("bull_win_rate", 50.0)
+                resolved_samples = int(stock_stats.get("bull_trades", 0)) - int(stock_stats.get("bull_unresolved", 0))
+                raw_wr = float(stock_stats.get("bull_win_rate", 50.0))
+                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
             elif direction == "BEARISH":
-                raw_win_rate = stock_stats.get("bear_win_rate", 50.0)
+                resolved_samples = int(stock_stats.get("bear_trades", 0)) - int(stock_stats.get("bear_unresolved", 0))
+                raw_wr = float(stock_stats.get("bear_win_rate", 50.0))
+                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
             else:
-                raw_win_rate = stock_stats.get("overall_win_rate", 50.0)
-        
-        # Win probability is bounded conservatively to real statistical ranges (35% to 75% max),
-        # preventing a technical conviction score of 85 from masquerading as an 85% statistical probability of winning!
-        calibrated_win_prob = round(min(75.0, max(35.0, float(raw_win_rate))), 1)
+                resolved_samples = (int(stock_stats.get("bull_trades", 0)) + int(stock_stats.get("bear_trades", 0)) -
+                                    int(stock_stats.get("bull_unresolved", 0)) - int(stock_stats.get("bear_unresolved", 0)))
+                raw_wr = float(stock_stats.get("overall_win_rate", 50.0))
+                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
+
+        # Bayesian posterior estimate
+        posterior_mean = (historical_wins + prior_alpha) / (max(0, resolved_samples) + prior_alpha + prior_beta)
+        historical_win_rate = round(posterior_mean * 100.0, 1)
 
         # Correct Stop-Loss & Targets from Opportunity Potential Engine
         sl = opp_eval.get("stop_loss") or opp_eval.get("suggested_sl") if opp_eval else None
@@ -570,17 +614,31 @@ class OpportunityRankingEngine:
             except (ValueError, TypeError):
                 has_valid_structural_risk = False
 
+        # P2 Fix: Sector Intraday Confirmation Gate:
+        # If synchronized 5-minute sector benchmark is available, verify that sector intraday direction
+        # does not directly oppose trade direction before promoting to actionable CONFIRMED or IGNITION candidate.
+        # e.g., A long candidate in a sector that is actively breaking down (< -0.8% and below its 5m open) must not be promoted to actionable.
+        is_sector_opposed = False
+        if rs_data.get("is_sector_aligned") and rs_data.get("sector_change_pct") is not None:
+            sec_5m_chg = rs_data["sector_change_pct"]
+            if direction == "BULLISH" and sec_5m_chg < -0.8:
+                is_sector_opposed = True
+            elif direction == "BEARISH" and sec_5m_chg > 0.8:
+                is_sector_opposed = True
+
         # Stage Classification with Calibrated Quality Gates:
         # A stock is CONFIRMED (ENTRY READY) when:
         # 1. is_viable_opportunity (opp_eval viable, potential >= 0.35%, RR >= 1.05, not high exhaustion)
         # 2. Valid structural stop-loss, target, and computed RR >= 1.05
         # 3. Confirmation score meets threshold (>= 32) aligned with direction
         # 4. Conviction score >= 38
+        # 5. Sector 5m direction not in direct severe opposition
         is_strictly_confirmed = (
             is_viable_opportunity and 
             has_valid_structural_risk and 
             potential_pct >= 0.35 and 
             exhaustion_risk != "HIGH" and
+            not is_sector_opposed and
             ((direction == "BULLISH" and conf_bull_score >= 32 and curr_c > curr_o) or 
              (direction == "BEARISH" and conf_bear_score >= 32 and curr_c < curr_o)) and
             conviction_score >= 38
@@ -592,7 +650,8 @@ class OpportunityRankingEngine:
         # 2. Volume expansion: RVOL >= 1.10 or expanding range >= 1.1x ATR
         # 3. STRICT VWAP VALIDATION: Must hold above VWAP for Longs / below VWAP for Shorts.
         # 4. Valid structural risk boundaries: Invalidation level must exist with computed RR >= 1.05
-        has_ignition_risk_gate = has_valid_structural_risk and (computed_rr >= 1.05)
+        # 5. Sector 5m direction not in direct severe opposition
+        has_ignition_risk_gate = has_valid_structural_risk and (computed_rr >= 1.05) and (not is_sector_opposed)
         
         is_bull_ignition = (
             direction == "BULLISH" and 
@@ -754,7 +813,9 @@ class OpportunityRankingEngine:
             "opportunity_score": opportunity_score,
             "early_opportunity_score": early_bull_score if direction == "BULLISH" else early_bear_score,
             "confirmation_score": conf_bull_score if direction == "BULLISH" else conf_bear_score,
-            "win_probability": calibrated_win_prob,
+            "historical_win_rate": historical_win_rate,
+            "resolved_samples": resolved_samples,
+            "historical_wins": historical_wins,
             "stage": stage,
             "is_actionable": is_actionable,
             "stage_desc": stage_desc,
@@ -820,15 +881,15 @@ class OpportunityRankingEngine:
                 rs_acc = -cand.get("rs_accel_3", 0.0)
                 rs_acc6 = -cand.get("rs_accel_6", 0.0)
 
-            # Also factor calibrated win probability slightly into overall rank
-            win_prob_boost = (cand.get("win_probability", 50.0) - 50.0) * 0.2
+            # Also factor shrunken historical win rate slightly into overall rank
+            win_prob_boost = (cand.get("historical_win_rate", 50.0) - 50.0) * 0.2
 
             return base + main_score + (rs_acc * 10) + (rs_acc6 * 5) + win_prob_boost
 
         bullish.sort(key=lambda x: score_candidate(x, is_bull=True), reverse=True)
         bearish.sort(key=lambda x: score_candidate(x, is_bull=False), reverse=True)
 
-        # Direction-Neutral Fair Sorting for ENTRY-READY and PREPARING
+        # Direction-Neutral Fair Sorting for ENTRY-READY, IGNITION, and PREPARING
         # Do NOT simply take bullish first; rank strictly by objective quality/conviction score!
         def neutral_quality_score(cand):
             is_bull = cand.get("direction") == "BULLISH"
@@ -838,23 +899,23 @@ class OpportunityRankingEngine:
         all_candidates.sort(key=neutral_quality_score, reverse=True)
 
         # 1. ENTRY READY: CONFIRMED or active IGNITION 5-minute setups with validated risk
+        # P1 Fix: Use consistent neutral_quality_score for entry-ready candidates (enforces risk validation as mandatory gate)
         entry_ready_list = [c for c in all_candidates if c.get("stage") in ("CONFIRMED", "IGNITION") and c.get("is_actionable")]
-        entry_ready_list.sort(key=lambda x: x.get("conviction_score", 0), reverse=True)
+        entry_ready_list.sort(key=neutral_quality_score, reverse=True)
 
         # 2. IGNITION (Expanding right now across ORH/PDH or high volume breakout)
         ignition_list = [
             c for c in all_candidates 
             if c.get("stage") == "IGNITION" and c not in entry_ready_list
         ]
-        ignition_list.sort(key=lambda x: x.get("conviction_score", 0), reverse=True)
+        ignition_list.sort(key=neutral_quality_score, reverse=True)
 
-        # 3. PREPARING: All pre-breakout / pre-breakdown coils currently scanning, ranked strictly by highest score
-        # No artificial cap: show all currently coiling stocks sorted by highest conviction score first
+        # 3. PREPARING: All pre-breakout / pre-breakdown coils currently scanning, ranked strictly by highest unified quality score
         preparing_list = [
             c for c in all_candidates 
             if c.get("stage") == "PREPARING" and c not in entry_ready_list
         ]
-        preparing_list.sort(key=lambda x: x.get("conviction_score", 0), reverse=True)
+        preparing_list.sort(key=neutral_quality_score, reverse=True)
 
         # 4. OBSERVING: Early quiet accumulation watch-only
         observing_list = [
