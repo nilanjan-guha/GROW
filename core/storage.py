@@ -543,6 +543,77 @@ def validate_candle_record(c_ts, raw_open, raw_high, raw_low, now_ts, is_complet
 
     return True, ts, o, h, l
 
+def extract_verified_exit_candle(data, now_ts):
+    """
+    Validates and extracts the exit price from the last completed 5-minute candle in data (DataFrame or dict).
+    Strictly verifies:
+    1. Timestamp positive and finite.
+    2. Alignment to 5-minute grid.
+    3. Physical clock completion (c_ts + 300 <= now_ts).
+    4. Structural OHLC integrity (Low <= Open <= High, Close positive and finite, Low <= Close <= High).
+    Returns verified exit price float, or None if invalid or incomplete.
+    """
+    import math
+    import pandas as pd
+
+    if data is None:
+        return None
+
+    if isinstance(data, pd.DataFrame) and not data.empty:
+        try:
+            last_dt = data.index[-1]
+            last_ts = last_dt.timestamp() if hasattr(last_dt, 'timestamp') else float(last_dt)
+            last_row = data.iloc[-1]
+            raw_open = last_row.get('Open')
+            raw_high = last_row.get('High')
+            raw_low = last_row.get('Low')
+            raw_close = last_row.get('Close')
+
+            is_valid, c_ts, c_open, c_high, c_low = validate_candle_record(
+                last_ts, raw_open, raw_high, raw_low, now_ts, is_completed_flag=None, enforce_grid=True
+            )
+            if not is_valid:
+                return None
+
+            c_close = float(raw_close)
+            if not math.isfinite(c_close) or c_close <= 0:
+                return None
+            if not (c_low <= c_close <= c_high):
+                return None
+
+            return c_close
+        except Exception:
+            return None
+
+    elif isinstance(data, dict):
+        try:
+            raw_ts = data.get("timestamp")
+            raw_open = data.get("open")
+            raw_high = data.get("high")
+            raw_low = data.get("low")
+            raw_close = data.get("close", data.get("current_price"))
+            raw_is_comp = data.get("is_completed")
+
+            is_valid, c_ts, c_open, c_high, c_low = validate_candle_record(
+                raw_ts, raw_open, raw_high, raw_low, now_ts, is_completed_flag=raw_is_comp, enforce_grid=True
+            )
+            if not is_valid:
+                return None
+
+            if raw_close is None:
+                return None
+            c_close = float(raw_close)
+            if not math.isfinite(c_close) or c_close <= 0:
+                return None
+            if not (c_low <= c_close <= c_high):
+                return None
+
+            return c_close
+        except Exception:
+            return None
+
+    return None
+
 def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
     """
     Evaluates all ACTIVE signals against chronological 5-minute OHLC candles formed strictly AFTER signal candle close.
@@ -664,60 +735,26 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
 
             cost_calc_fn = make_cost_calc(entry, qty, inst_type)
 
-            # 0. Intraday Session Close Auto-Squareoff:
-            # Applies when:
-            # - Explicitly forced (force_eod=True)
-            # - Signal is from a prior trading day (sig_dt.date() < current_eval_dt.date())
-            # Note: During off-market hours or testing (evaluation_time is None and market closed), if data is passed
-            # in data_map to evaluate intraday candles or test setups, we do NOT prematurely truncate them with EOD square-off
-            # unless force_eod is True or the signal is from a prior day without fresh intra-session candles.
+            # Determine date boundaries
             try:
                 sig_dt = datetime.datetime.fromtimestamp(sig_time, pytz.timezone('Asia/Kolkata'))
                 current_eval_dt = datetime.datetime.fromtimestamp(now, pytz.timezone('Asia/Kolkata'))
                 is_prior_day = sig_dt.date() < current_eval_dt.date()
-                
-                # EOD squareoff should apply if explicitly forced, OR if signal is from a prior calendar day
-                # (and either no new candle feed is provided, or force_eod is enabled)
-                if force_eod:
-                    should_eod_squareoff = True
-                elif is_prior_day:
-                    should_eod_squareoff = True
-                else:
-                    should_eod_squareoff = False
+                is_same_day_after_market = (sig_dt.date() == current_eval_dt.date() and (current_eval_dt.hour > 15 or (current_eval_dt.hour == 15 and current_eval_dt.minute >= 30)))
             except Exception:
-                should_eod_squareoff = False
+                is_prior_day = False
+                is_same_day_after_market = False
 
-            if should_eod_squareoff:
-                exit_price = None
-                if isinstance(data, pd.DataFrame) and not data.empty:
-                    try:
-                        raw_c = data['Close'].iloc[-1]
-                        val_c = float(raw_c)
-                        if math.isfinite(val_c) and val_c > 0:
-                            exit_price = val_c
-                    except Exception:
-                        exit_price = None
-                elif isinstance(data, dict):
-                    try:
-                        raw_ep = data.get("close", data.get("current_price"))
-                        if raw_ep is not None:
-                            val_ep = float(raw_ep)
-                            if math.isfinite(val_ep) and val_ep > 0:
-                                exit_price = val_ep
-                    except Exception:
-                        exit_price = None
-
-                # For stale sessions from previous days where data wasn't passed in data_map:
-                # Prefer the last verified completed 5-minute close; if unavailable, keep outcome unverified (do not invent an exit with signal_price/entry_price)
+            # If force_eod is explicitly True, square off immediately using verified exit candle
+            if force_eod:
+                exit_price = extract_verified_exit_candle(data, now)
                 if exit_price is None:
-                    # Keep signal active and do not fabricate a fake breakeven exit or use old signal price
                     continue
 
                 pnl = round(exit_price - entry if direction == "BUY" else entry - exit_price, 2)
                 outcome = "CLOSED_EOD_SQUAREOFF" if not is_prior_day else "CLOSED_STALE_SESSION"
                 final_pnl = pnl
 
-                # Compute actual friction at actual exit_price across the position
                 try:
                     if cost_calc_fn:
                         brokerage_costs = cost_calc_fn([(exit_price, 1.0)])
@@ -728,7 +765,6 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                     brokerage_costs = est_costs
 
                 net_pnl = round(final_pnl - brokerage_costs, 2)
-
                 cursor.execute("""
                 UPDATE historical_signals 
                 SET outcome = ?, final_pnl = ?, closed_at = ?, net_pnl = ?, brokerage_costs = ?
@@ -736,7 +772,6 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                 """, (outcome, final_pnl, now, net_pnl, brokerage_costs, sig["id"]))
                 outcomes_changed = True
 
-                # Run Trade Learning Post-Mortem Feedback
                 try:
                     from engine.adaptive_trade_learner import AdaptiveTradeLearner
                     sig_updated = dict(sig)
@@ -747,6 +782,8 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                 continue
 
             if data is None:
+                # If no candle data provided, check if signal is stale from prior day or same-day post-market
+                # Fail closed: without verified exit candle, leave unverified
                 continue
 
             # Case A: Full DataFrame provided
@@ -868,6 +905,60 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                         tp2_hit = 1
                         tp2_hit_time = res["tp2_hit_time"] or tp2_hit_time
                     sl = res["sl"]
+
+            # Automatic EOD Square-off for trade that remains ACTIVE after evaluating all candles:
+            # If the market has closed for the session (past 15:30 IST on the signal date) or signal is from a prior calendar day,
+            # auto-square off the trade at the last verified completed 5-minute candle formed up to market close (15:30 IST)!
+            if outcome == "ACTIVE" and (is_prior_day or is_same_day_after_market):
+                # For same-day post-market square-off, candle must be formed and completed by market close (15:30 IST)
+                session_eod_dt = sig_dt.replace(hour=15, minute=30, second=0, microsecond=0)
+                session_eod_ts = session_eod_dt.timestamp()
+
+                # Square off only if evaluation time has reached or passed 15:30 IST
+                if now >= session_eod_ts or is_prior_day:
+                    exit_price = extract_verified_exit_candle(data, now)
+                    # Verify exit candle was formed and completed by end of session (15:30 IST on the trade date)
+                    if exit_price is not None:
+                        # Extract the candle timestamp to ensure it belongs to the completed session (c_ts <= 15:25 start, completed at 15:30)
+                        last_c_ts = None
+                        if isinstance(data, pd.DataFrame) and not data.empty:
+                            try:
+                                dt_val = data.index[-1]
+                                last_c_ts = dt_val.timestamp() if hasattr(dt_val, 'timestamp') else float(dt_val)
+                            except Exception:
+                                pass
+                        elif isinstance(data, dict):
+                            last_c_ts = data.get("timestamp")
+
+                        if last_c_ts is not None:
+                            try:
+                                c_dt = datetime.datetime.fromtimestamp(float(last_c_ts), pytz.timezone('Asia/Kolkata'))
+                                c_minutes = c_dt.hour * 60 + c_dt.minute
+                                # In Indian markets, the final intraday 5m candle starts at 15:25 (completes at 15:30)
+                                # A candle timestamped between 15:25 and 15:30 is the session closing candle!
+                                is_candle_session_closing = (15 * 60 + 25 <= c_minutes <= 15 * 60 + 30)
+                            except Exception:
+                                is_candle_session_closing = False
+                        else:
+                            is_candle_session_closing = False
+
+                        # Auto-squareoff only applies when the feed has reached the session close candle (15:25-15:30 IST) or on a prior day
+                        if is_prior_day or is_candle_session_closing:
+                            pnl = round(exit_price - entry if direction == "BUY" else entry - exit_price, 2)
+                            outcome = "CLOSED_EOD_SQUAREOFF" if not is_prior_day else "CLOSED_STALE_SESSION"
+                            final_pnl = pnl
+
+                            try:
+                                if cost_calc_fn:
+                                    brokerage_costs = cost_calc_fn([(exit_price, 1.0)])
+                                else:
+                                    actual_costs = IndianMarketCosts.calculate_intraday_costs(entry, exit_price, quantity=qty, instrument_type=inst_type)
+                                    brokerage_costs = actual_costs["cost_per_share"]
+                            except Exception:
+                                brokerage_costs = est_costs
+
+                            net_pnl = round(final_pnl - brokerage_costs, 2)
+                            outcomes_changed = True
 
             cursor.execute("""
             UPDATE historical_signals 

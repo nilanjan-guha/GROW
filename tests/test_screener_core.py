@@ -1519,9 +1519,20 @@ class TestIntradayScreenerCore(unittest.TestCase):
             "entry_price": entry, "stop_loss": 490.0, "target_1": 520.0, "quantity": 200
         })
 
-        # Force EOD squareoff with closing price of 550.0 (substantial rally)
-        eod_candle = {"open": 540.0, "high": 555.0, "low": 535.0, "close": 550.0, "current_price": 550.0}
-        storage.evaluate_open_outcomes({sym: eod_candle}, force_eod=True)
+        # Force EOD squareoff with verified 5-minute candle at closing price of 550.0 (substantial rally)
+        # Candle timestamp is aligned to 5m grid (300s) and completed prior to current evaluation time
+        now_ts = (int(time.time()) // 300) * 300
+        candle_ts = now_ts - 300
+        eod_candle = {
+            "timestamp": candle_ts,
+            "open": 540.0,
+            "high": 555.0,
+            "low": 535.0,
+            "close": 550.0,
+            "current_price": 550.0,
+            "is_completed": True
+        }
+        storage.evaluate_open_outcomes({sym: eod_candle}, force_eod=True, evaluation_time=now_ts)
 
         conn = storage.get_db_connection()
         c = conn.cursor()

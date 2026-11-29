@@ -659,9 +659,20 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
         self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (yesterday_ts, sig_id))
         self.conn.commit()
 
-        # Run evaluate_open_outcomes today with verified completed closing candle from yesterday's session
-        verified_closing_candle = {"close": 508.0, "current_price": 508.0}
-        evaluate_open_outcomes({"YESTERDAY_STK.NS": verified_closing_candle})
+        # Run evaluate_open_outcomes today with a strictly verified completed 5-minute closing candle from yesterday's session
+        # Candle is 5-min grid aligned, completed prior to now_eval, and has structural OHLC integrity
+        now_eval = (int(time.time()) // 300) * 300
+        candle_ts = now_eval - 600
+        verified_closing_candle = {
+            "timestamp": candle_ts,
+            "open": 505.0,
+            "high": 512.0,
+            "low": 503.0,
+            "close": 508.0,
+            "current_price": 508.0,
+            "is_completed": True
+        }
+        evaluate_open_outcomes({"YESTERDAY_STK.NS": verified_closing_candle}, evaluation_time=now_eval)
 
         # Check outcome was auto-squared off with verified exit
         self.cursor.execute("SELECT outcome, closed_at, final_pnl FROM historical_signals WHERE id = ?", (sig_id,))
@@ -683,10 +694,52 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
         self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (yesterday_ts, unverified_sig_id))
         self.conn.commit()
 
-        evaluate_open_outcomes({})  # No candle provided for UNVERIFIED_STK.NS
+        evaluate_open_outcomes({}, evaluation_time=now_eval)  # No candle provided for UNVERIFIED_STK.NS
         self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (unverified_sig_id,))
         unverified_row = self.cursor.fetchone()
         self.assertEqual(unverified_row["outcome"], "ACTIVE", "Without verified completed candle, stale signal must remain ACTIVE/unverified rather than inventing an exit")
+
+        # 1B. Verify Same-Day Post-Market (Post 15:30 IST) EOD Auto-Squareoff
+        # A signal generated today at 10:00 AM IST must automatically square off when evaluation clock reaches 15:35 IST
+        ist = pytz.timezone('Asia/Kolkata')
+        today_date_str = datetime.datetime.now(ist).strftime('%Y-%m-%d')
+        today_10am_dt = pd.to_datetime(f"{today_date_str} 10:00:00").tz_localize(ist)
+        today_10am_ts = today_10am_dt.timestamp()
+
+        sameday_sig_id = log_signal({
+            "symbol": "SAMEDAY_STK.NS",
+            "direction": "BUY",
+            "strategy": "Opening Range Breakout (ORB)",
+            "entry_price": 400.0,
+            "stop_loss": 392.0,
+            "target_1": 412.0,
+            "score": 92.0
+        })
+        self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = ? WHERE id = ?", (today_10am_ts, f"{today_date_str} 10:00:00", sameday_sig_id))
+        self.conn.commit()
+
+        # Simulate evaluation clock at 15:35 IST on the same trading day
+        eval_1535_dt = pd.to_datetime(f"{today_date_str} 15:35:00").tz_localize(ist)
+        eval_1535_ts = eval_1535_dt.timestamp()
+
+        # Candle formed at 15:25 IST (completes at 15:30 IST)
+        candle_1525_dt = pd.to_datetime(f"{today_date_str} 15:25:00").tz_localize(ist)
+        sameday_exit_candle = {
+            "timestamp": candle_1525_dt.timestamp(),
+            "open": 405.0,
+            "high": 408.0,
+            "low": 404.0,
+            "close": 407.0,
+            "current_price": 407.0,
+            "is_completed": True
+        }
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": sameday_exit_candle}, evaluation_time=eval_1535_ts)
+
+        self.cursor.execute("SELECT outcome, closed_at, final_pnl FROM historical_signals WHERE id = ?", (sameday_sig_id,))
+        sameday_row = self.cursor.fetchone()
+        self.assertEqual(sameday_row["outcome"], "CLOSED_EOD_SQUAREOFF", "Same-day trade after 15:30 IST must be closed as CLOSED_EOD_SQUAREOFF")
+        self.assertEqual(sameday_row["final_pnl"], 7.0, "Verified exit price P&L must be 407.0 - 400.0 = 7.0")
+        self.assertIsNotNone(sameday_row["closed_at"])
 
         # 2. Production session reset test (invokes production reset_session_state method)
         screener_state = {
