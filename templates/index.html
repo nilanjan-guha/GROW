@@ -92,30 +92,6 @@
                         </div>
                     </div>
 
-                    <!-- Groww Account & Live Telemetry -->
-                    <div class="stats-grid" style="margin-bottom:14px;">
-                        <div class="metric-card">
-                            <div class="metric-label">Groww Available Margin</div>
-                            <div class="metric-value" id="dashAvailMargin" style="color:#00D68F;">--</div>
-                            <div class="metric-sub" id="dashMarginSub">Cash & Collateral</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-label">Holdings / Positions</div>
-                            <div class="metric-value" id="dashHoldPos" style="color:#48DBFB;">0 / 0</div>
-                            <div class="metric-sub" id="dashOrdersSub">Orders: 0</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-label">Win Rate / Total P&L</div>
-                            <div class="metric-value" id="dashWinPnl" style="color:#FECA57; font-size:0.95rem;">--% | ₹0</div>
-                            <div class="metric-sub">Historical Performance</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-label">Stocks Learned</div>
-                            <div class="metric-value" id="dashStocksLearned" style="color:#6C5CE7;">0</div>
-                            <div class="metric-sub">Continuous Memory</div>
-                        </div>
-                    </div>
-
                     <!-- Confirmed Live Signals Section (On Dashboard) -->
                     <div class="card" style="margin-bottom:14px; border-color:rgba(0,214,143,0.3);">
                         <div class="card-header">
@@ -1147,46 +1123,90 @@
 
                     const deals = nseRes.large_deals || [];
                     const dealsEl = document.getElementById('learnLargeDealsContainer');
-                    dealsEl.innerHTML = deals.length === 0
-                        ? `<div class="empty-state"><div class="empty-emoji">🏛️</div><div>No recent FII/DII or promoter large deals reported.</div></div>`
-                        : deals.slice(0, 12).map(deal => `
-                            <div class="news-item">
-                                <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.82rem;">
-                                    <span>${deal.symbol || deal.clientName || 'Institutional Deal'}</span>
-                                    <span style="color:#48DBFB;">${deal.quantity || ''} @ ${formatPrice(deal.price)}</span>
-                                </div>
-                                <div style="font-size:0.72rem; color:#8B95A5; margin-top:2px;">${deal.dealType || ''} ${deal.buySell || ''}</div>
-                            </div>`).join('');
+                    dealsEl.replaceChildren();
+                    if (deals.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = '🏛️ No recent FII/DII or promoter large deals reported.';
+                        dealsEl.appendChild(empty);
+                    } else {
+                        deals.slice(0, 12).forEach(deal => {
+                            const item = document.createElement('div');
+                            item.className = 'news-item';
+                            const top = document.createElement('div');
+                            top.style.display = 'flex';
+                            top.style.justifyContent = 'space-between';
+                            top.style.fontWeight = '700';
+                            top.style.fontSize = '0.82rem';
+                            const left = document.createElement('span');
+                            left.textContent = deal.symbol || deal.clientName || 'Institutional Deal';
+                            const right = document.createElement('span');
+                            right.style.color = '#48DBFB';
+                            right.textContent = `${deal.quantity || ''} @ ${formatPrice(deal.price)}`;
+                            top.append(left, right);
+                            const sub = document.createElement('div');
+                            sub.style.fontSize = '0.72rem';
+                            sub.style.color = '#8B95A5';
+                            sub.style.marginTop = '2px';
+                            sub.textContent = `${deal.dealType || ''} ${deal.buySell || ''}`.trim();
+                            item.append(top, sub);
+                            dealsEl.appendChild(item);
+                        });
+                    }
                 }
 
                 if (calRes.success && calRes.calibrations) {
                     const calEl = document.getElementById('learnCalibrationsContainer');
+                    calEl.replaceChildren();
                     const entries = Object.entries(calRes.calibrations);
-                    calEl.innerHTML = entries.length === 0
-                        ? `<div class="empty-state"><div class="empty-emoji">⚖️</div><div>Waiting for N >= 15 closed outcomes to calibrate strategy weights.</div></div>`
-                        : entries.map(([strat, mult]) => {
+                    if (entries.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = '⚖️ Waiting for N >= 15 closed outcomes to calibrate strategy weights.';
+                        calEl.appendChild(empty);
+                    } else {
+                        entries.forEach(([strat, mult]) => {
+                            const row = document.createElement('div');
+                            row.className = 'data-row';
+                            row.style.padding = '8px 4px';
+                            const nameSpan = document.createElement('span');
+                            nameSpan.style.fontWeight = '800';
+                            nameSpan.style.color = '#fff';
+                            nameSpan.textContent = strat;
+                            row.appendChild(nameSpan);
+
+                            const right = document.createElement('div');
+                            right.style.display = 'flex';
+                            right.style.gap = '10px';
+                            right.style.alignItems = 'center';
+                            right.style.fontFamily = "'JetBrains Mono', monospace";
+                            right.style.fontSize = '0.75rem';
+
                             if (typeof mult === 'object' && mult !== null) {
-                                const w = mult.weight_multiplier ?? 1.0;
-                                const n = mult.sample_size ?? 0;
+                                const b1 = document.createElement('span');
+                                b1.className = 'badge badge-stage';
+                                b1.textContent = `Weight: ${mult.weight_multiplier ?? 1.0}x`;
+                                const b2 = document.createElement('span');
+                                b2.style.color = '#8B95A5';
+                                b2.textContent = `Samples: ${mult.sample_size ?? 0}`;
+                                const b3 = document.createElement('span');
                                 const wr = mult.win_rate ?? 0;
-                                const pf = mult.net_profit_factor ?? 0;
-                                return `
-                                <div class="data-row" style="padding:8px 4px;">
-                                    <span style="font-weight:800; color:#fff;">${strat}</span>
-                                    <div style="display:flex; gap:10px; align-items:center; font-family:'JetBrains Mono', monospace; font-size:0.75rem;">
-                                        <span class="badge badge-stage">Weight: ${w}x</span>
-                                        <span style="color:#8B95A5;">Samples: <b style="color:#E8E8E8;">${n}</b></span>
-                                        <span style="color:${wr >= 50 ? '#00D68F' : '#FF6B6B'};">Win: <b>${wr}%</b></span>
-                                        <span style="color:#48DBFB;">PF: <b>${pf}</b></span>
-                                    </div>
-                                </div>`;
+                                b3.style.color = wr >= 50 ? '#00D68F' : '#FF6B6B';
+                                b3.textContent = `Win: ${wr}%`;
+                                const b4 = document.createElement('span');
+                                b4.style.color = '#48DBFB';
+                                b4.textContent = `PF: ${mult.net_profit_factor ?? 0}`;
+                                right.append(b1, b2, b3, b4);
+                            } else {
+                                const valSpan = document.createElement('span');
+                                valSpan.style.color = '#48DBFB';
+                                valSpan.textContent = `${mult}x`;
+                                right.appendChild(valSpan);
                             }
-                            return `
-                            <div class="data-row">
-                                <span style="font-weight:700;">${strat}</span>
-                                <span style="font-family:'JetBrains Mono', monospace; color:#48DBFB;">${mult}x</span>
-                            </div>`;
-                        }).join('');
+                            row.appendChild(right);
+                            calEl.appendChild(row);
+                        });
+                    }
                 }
             } catch (e) {}
         }

@@ -2338,7 +2338,12 @@ def get_learning_stock_memory():
         conn = get_db_connection()
         cur = conn.cursor()
 
-        fno_set = {str(s).replace(".NS", "").upper() for s in screener_state.get("fno_universe", [])}
+        raw_fno_universe = screener_state.get("fno_universe", [])
+        fno_set = set()
+        for item in raw_fno_universe:
+            sym_val = item.get("symbol") if isinstance(item, dict) else item
+            if sym_val:
+                fno_set.add(str(sym_val).replace(".NS", "").strip().upper())
         learned_set = set()
         fno_learned_set = set()
         table_status = {}
