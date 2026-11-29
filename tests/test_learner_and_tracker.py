@@ -655,16 +655,21 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
             "target_1": 515.0,
             "score": 90.0
         })
-        # Override timestamp to yesterday
-        self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (yesterday_ts, sig_id))
+        # Override timestamp to prior day (2026-11-20 14:00:00 IST)
+        ist = pytz.timezone('Asia/Kolkata')
+        prior_day_dt = pd.to_datetime('2026-11-20 14:00:00').tz_localize(ist)
+        prior_day_ts = prior_day_dt.timestamp()
+        self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (prior_day_ts, sig_id))
         self.conn.commit()
 
         # Run evaluate_open_outcomes today with a strictly verified completed 5-minute closing candle from yesterday's session
-        # Candle is 5-min grid aligned, completed prior to now_eval, and has structural OHLC integrity
-        now_eval = (int(time.time()) // 300) * 300
-        candle_ts = now_eval - 600
+        # Final completed 5m candle of 2026-11-20 session starts at 15:25:00 IST and completes at 15:30:00 IST
+        candle_1525_prior = pd.to_datetime('2026-11-20 15:25:00').tz_localize(ist)
+        # Current evaluation time is next day session start (e.g. 2026-11-21 09:15:00 IST)
+        eval_next_day_ts = pd.to_datetime('2026-11-21 09:15:00').tz_localize(ist).timestamp()
+
         verified_closing_candle = {
-            "timestamp": candle_ts,
+            "timestamp": candle_1525_prior.timestamp(),
             "open": 505.0,
             "high": 512.0,
             "low": 503.0,
@@ -672,7 +677,7 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
             "current_price": 508.0,
             "is_completed": True
         }
-        evaluate_open_outcomes({"YESTERDAY_STK.NS": verified_closing_candle}, evaluation_time=now_eval)
+        evaluate_open_outcomes({"YESTERDAY_STK.NS": verified_closing_candle}, evaluation_time=eval_next_day_ts)
 
         # Check outcome was auto-squared off with verified exit
         self.cursor.execute("SELECT outcome, closed_at, final_pnl FROM historical_signals WHERE id = ?", (sig_id,))
@@ -691,17 +696,16 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
             "target_1": 315.0,
             "score": 90.0
         })
-        self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (yesterday_ts, unverified_sig_id))
+        self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = '2026-11-20 14:00:00' WHERE id = ?", (prior_day_ts, unverified_sig_id))
         self.conn.commit()
 
-        evaluate_open_outcomes({}, evaluation_time=now_eval)  # No candle provided for UNVERIFIED_STK.NS
+        evaluate_open_outcomes({}, evaluation_time=eval_next_day_ts)  # No candle provided for UNVERIFIED_STK.NS
         self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (unverified_sig_id,))
         unverified_row = self.cursor.fetchone()
         self.assertEqual(unverified_row["outcome"], "ACTIVE", "Without verified completed candle, stale signal must remain ACTIVE/unverified rather than inventing an exit")
 
-        # 1B. Verify Same-Day Post-Market (Post 15:30 IST) EOD Auto-Squareoff
-        # A signal generated today at 10:00 AM IST must automatically square off when evaluation clock reaches 15:35 IST
-        ist = pytz.timezone('Asia/Kolkata')
+        # 1B. Verify Same-Day Post-Market (Post 15:30 IST) EOD Auto-Squareoff & Session-Boundary Edge Cases:
+        # A signal generated today at 10:00 AM IST
         today_date_str = datetime.datetime.now(ist).strftime('%Y-%m-%d')
         today_10am_dt = pd.to_datetime(f"{today_date_str} 10:00:00").tz_localize(ist)
         today_10am_ts = today_10am_dt.timestamp()
@@ -718,11 +722,51 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
         self.cursor.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = ? WHERE id = ?", (today_10am_ts, f"{today_date_str} 10:00:00", sameday_sig_id))
         self.conn.commit()
 
-        # Simulate evaluation clock at 15:35 IST on the same trading day
+        # Edge Case 1: A 15:20 candle MUST NOT be treated as the session closing candle
+        candle_1520_dt = pd.to_datetime(f"{today_date_str} 15:20:00").tz_localize(ist)
+        candle_1520 = {
+            "timestamp": candle_1520_dt.timestamp(),
+            "open": 404.0, "high": 406.0, "low": 403.0, "close": 405.0,
+            "is_completed": True
+        }
         eval_1535_dt = pd.to_datetime(f"{today_date_str} 15:35:00").tz_localize(ist)
-        eval_1535_ts = eval_1535_dt.timestamp()
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": candle_1520}, evaluation_time=eval_1535_dt.timestamp())
+        self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (sameday_sig_id,))
+        self.assertEqual(self.cursor.fetchone()["outcome"], "ACTIVE", "15:20 candle must not trigger EOD squareoff (requires 15:25 closing candle)")
 
-        # Candle formed at 15:25 IST (completes at 15:30 IST)
+        # Edge Case 2: A 15:30 candle that is NOT yet complete (is_completed=False or current clock is 15:32)
+        candle_1530_dt = pd.to_datetime(f"{today_date_str} 15:30:00").tz_localize(ist)
+        candle_1530_uncompleted = {
+            "timestamp": candle_1530_dt.timestamp(),
+            "open": 405.0, "high": 408.0, "low": 404.0, "close": 407.0,
+            "is_completed": False
+        }
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": candle_1530_uncompleted}, evaluation_time=eval_1535_dt.timestamp())
+        self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (sameday_sig_id,))
+        self.assertEqual(self.cursor.fetchone()["outcome"], "ACTIVE", "Incomplete 15:30 candle must be rejected")
+
+        # Edge Case 3: A candle from ANOTHER trading date (e.g. yesterday or tomorrow)
+        wrong_day_dt = pd.to_datetime("2026-11-19 15:25:00").tz_localize(ist)
+        wrong_day_candle = {
+            "timestamp": wrong_day_dt.timestamp(),
+            "open": 405.0, "high": 408.0, "low": 404.0, "close": 407.0,
+            "is_completed": True
+        }
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": wrong_day_candle}, evaluation_time=eval_1535_dt.timestamp())
+        self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (sameday_sig_id,))
+        self.assertEqual(self.cursor.fetchone()["outcome"], "ACTIVE", "Closing candle from another date must not close today's trade")
+
+        # Edge Case 4: Invalid or stale closing-candle data (non-finite prices)
+        invalid_data_candle = {
+            "timestamp": pd.to_datetime(f"{today_date_str} 15:25:00").tz_localize(ist).timestamp(),
+            "open": 405.0, "high": 408.0, "low": float("nan"), "close": 407.0,
+            "is_completed": True
+        }
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": invalid_data_candle}, evaluation_time=eval_1535_dt.timestamp())
+        self.cursor.execute("SELECT outcome FROM historical_signals WHERE id = ?", (sameday_sig_id,))
+        self.assertEqual(self.cursor.fetchone()["outcome"], "ACTIVE", "Closing candle with NaN/non-finite prices must be rejected")
+
+        # Valid Case: Proper 15:25 session closing candle on today's date closes the trade
         candle_1525_dt = pd.to_datetime(f"{today_date_str} 15:25:00").tz_localize(ist)
         sameday_exit_candle = {
             "timestamp": candle_1525_dt.timestamp(),
@@ -733,7 +777,7 @@ class TestAdaptiveLearnerAndTracker(unittest.TestCase):
             "current_price": 407.0,
             "is_completed": True
         }
-        evaluate_open_outcomes({"SAMEDAY_STK.NS": sameday_exit_candle}, evaluation_time=eval_1535_ts)
+        evaluate_open_outcomes({"SAMEDAY_STK.NS": sameday_exit_candle}, evaluation_time=eval_1535_dt.timestamp())
 
         self.cursor.execute("SELECT outcome, closed_at, final_pnl FROM historical_signals WHERE id = ?", (sameday_sig_id,))
         sameday_row = self.cursor.fetchone()

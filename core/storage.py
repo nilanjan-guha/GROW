@@ -543,7 +543,7 @@ def validate_candle_record(c_ts, raw_open, raw_high, raw_low, now_ts, is_complet
 
     return True, ts, o, h, l
 
-def extract_verified_exit_candle(data, now_ts):
+def extract_verified_exit_candle(data, now_ts, target_session_date=None, require_session_close=False):
     """
     Validates and extracts the exit price from the last completed 5-minute candle in data (DataFrame or dict).
     Strictly verifies:
@@ -551,13 +551,34 @@ def extract_verified_exit_candle(data, now_ts):
     2. Alignment to 5-minute grid.
     3. Physical clock completion (c_ts + 300 <= now_ts).
     4. Structural OHLC integrity (Low <= Open <= High, Close positive and finite, Low <= Close <= High).
-    Returns verified exit price float, or None if invalid or incomplete.
+    5. Session Date Matching (if target_session_date provided):
+       - Candle timestamp MUST fall on target_session_date in Asia/Kolkata timezone.
+    6. Final Completed 5-Minute Session Candle (if require_session_close=True):
+       - In Indian markets, the final 5m intraday candle starts at 15:25 IST (completes at 15:30 IST).
+       - Candle start time must be 15:25 IST (925 minutes into day).
+    Returns verified exit price float, or None if invalid, incomplete, or from wrong session.
     """
     import math
     import pandas as pd
+    import datetime
+    import pytz
+
+    ist = pytz.timezone('Asia/Kolkata')
 
     if data is None:
         return None
+
+    def _verify_session_and_closing(c_ts):
+        c_dt = datetime.datetime.fromtimestamp(c_ts, ist)
+        if target_session_date is not None:
+            if c_dt.date() != target_session_date:
+                return False
+        if require_session_close:
+            c_minutes = c_dt.hour * 60 + c_dt.minute
+            # Final completed 5m candle starts at 15:25 (completes at 15:30)
+            if c_minutes != 15 * 60 + 25:
+                return False
+        return True
 
     if isinstance(data, pd.DataFrame) and not data.empty:
         try:
@@ -573,6 +594,9 @@ def extract_verified_exit_candle(data, now_ts):
                 last_ts, raw_open, raw_high, raw_low, now_ts, is_completed_flag=None, enforce_grid=True
             )
             if not is_valid:
+                return None
+
+            if not _verify_session_and_closing(c_ts):
                 return None
 
             c_close = float(raw_close)
@@ -598,6 +622,9 @@ def extract_verified_exit_candle(data, now_ts):
                 raw_ts, raw_open, raw_high, raw_low, now_ts, is_completed_flag=raw_is_comp, enforce_grid=True
             )
             if not is_valid:
+                return None
+
+            if not _verify_session_and_closing(c_ts):
                 return None
 
             if raw_close is None:
@@ -745,9 +772,11 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                 is_prior_day = False
                 is_same_day_after_market = False
 
-            # If force_eod is explicitly True, square off immediately using verified exit candle
+            # If force_eod is explicitly True, square off immediately using verified exit candle of the signal session
             if force_eod:
-                exit_price = extract_verified_exit_candle(data, now)
+                exit_price = extract_verified_exit_candle(
+                    data, now, target_session_date=sig_dt.date(), require_session_close=True
+                )
                 if exit_price is None:
                     continue
 
@@ -811,7 +840,7 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
                     df.index = df.index.tz_convert(ist)
 
                 # Iterate each completed candle formed strictly after the completed signal candle
-                now_ts = time.time()
+                # P1: Strictly respect replay clock throughout validation; use authoritative 'now' established by evaluation_time
                 for idx, (c_dt, row) in enumerate(df.iterrows()):
                     try:
                         raw_c_ts = c_dt.timestamp() if hasattr(c_dt, 'timestamp') else float(c_dt)
@@ -909,56 +938,35 @@ def evaluate_open_outcomes(data_map, force_eod=False, evaluation_time=None):
             # Automatic EOD Square-off for trade that remains ACTIVE after evaluating all candles:
             # If the market has closed for the session (past 15:30 IST on the signal date) or signal is from a prior calendar day,
             # auto-square off the trade at the last verified completed 5-minute candle formed up to market close (15:30 IST)!
+            # P1 Requirements:
+            # 1. Candle MUST belong to the actual signal trading session (target_session_date = sig_dt.date()).
+            # 2. Candle MUST be the final completed five-minute candle of that session (start time 15:25 IST, require_session_close=True).
             if outcome == "ACTIVE" and (is_prior_day or is_same_day_after_market):
                 # For same-day post-market square-off, candle must be formed and completed by market close (15:30 IST)
                 session_eod_dt = sig_dt.replace(hour=15, minute=30, second=0, microsecond=0)
                 session_eod_ts = session_eod_dt.timestamp()
 
-                # Square off only if evaluation time has reached or passed 15:30 IST
-                if now >= session_eod_ts or is_prior_day:
-                    exit_price = extract_verified_exit_candle(data, now)
-                    # Verify exit candle was formed and completed by end of session (15:30 IST on the trade date)
+                # Square off only if evaluation time has reached or passed 15:30 IST of the signal session
+                if now >= session_eod_ts:
+                    exit_price = extract_verified_exit_candle(
+                        data, now, target_session_date=sig_dt.date(), require_session_close=True
+                    )
                     if exit_price is not None:
-                        # Extract the candle timestamp to ensure it belongs to the completed session (c_ts <= 15:25 start, completed at 15:30)
-                        last_c_ts = None
-                        if isinstance(data, pd.DataFrame) and not data.empty:
-                            try:
-                                dt_val = data.index[-1]
-                                last_c_ts = dt_val.timestamp() if hasattr(dt_val, 'timestamp') else float(dt_val)
-                            except Exception:
-                                pass
-                        elif isinstance(data, dict):
-                            last_c_ts = data.get("timestamp")
+                        pnl = round(exit_price - entry if direction == "BUY" else entry - exit_price, 2)
+                        outcome = "CLOSED_EOD_SQUAREOFF" if not is_prior_day else "CLOSED_STALE_SESSION"
+                        final_pnl = pnl
 
-                        if last_c_ts is not None:
-                            try:
-                                c_dt = datetime.datetime.fromtimestamp(float(last_c_ts), pytz.timezone('Asia/Kolkata'))
-                                c_minutes = c_dt.hour * 60 + c_dt.minute
-                                # In Indian markets, the final intraday 5m candle starts at 15:25 (completes at 15:30)
-                                # A candle timestamped between 15:25 and 15:30 is the session closing candle!
-                                is_candle_session_closing = (15 * 60 + 25 <= c_minutes <= 15 * 60 + 30)
-                            except Exception:
-                                is_candle_session_closing = False
-                        else:
-                            is_candle_session_closing = False
+                        try:
+                            if cost_calc_fn:
+                                brokerage_costs = cost_calc_fn([(exit_price, 1.0)])
+                            else:
+                                actual_costs = IndianMarketCosts.calculate_intraday_costs(entry, exit_price, quantity=qty, instrument_type=inst_type)
+                                brokerage_costs = actual_costs["cost_per_share"]
+                        except Exception:
+                            brokerage_costs = est_costs
 
-                        # Auto-squareoff only applies when the feed has reached the session close candle (15:25-15:30 IST) or on a prior day
-                        if is_prior_day or is_candle_session_closing:
-                            pnl = round(exit_price - entry if direction == "BUY" else entry - exit_price, 2)
-                            outcome = "CLOSED_EOD_SQUAREOFF" if not is_prior_day else "CLOSED_STALE_SESSION"
-                            final_pnl = pnl
-
-                            try:
-                                if cost_calc_fn:
-                                    brokerage_costs = cost_calc_fn([(exit_price, 1.0)])
-                                else:
-                                    actual_costs = IndianMarketCosts.calculate_intraday_costs(entry, exit_price, quantity=qty, instrument_type=inst_type)
-                                    brokerage_costs = actual_costs["cost_per_share"]
-                            except Exception:
-                                brokerage_costs = est_costs
-
-                            net_pnl = round(final_pnl - brokerage_costs, 2)
-                            outcomes_changed = True
+                        net_pnl = round(final_pnl - brokerage_costs, 2)
+                        outcomes_changed = True
 
             cursor.execute("""
             UPDATE historical_signals 

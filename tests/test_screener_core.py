@@ -1519,12 +1519,20 @@ class TestIntradayScreenerCore(unittest.TestCase):
             "entry_price": entry, "stop_loss": 490.0, "target_1": 520.0, "quantity": 200
         })
 
-        # Force EOD squareoff with verified 5-minute candle at closing price of 550.0 (substantial rally)
+        # Force EOD squareoff with verified 5-minute closing candle of that trading session (15:25 IST)
         # Candle timestamp is aligned to 5m grid (300s) and completed prior to current evaluation time
-        now_ts = (int(time.time()) // 300) * 300
-        candle_ts = now_ts - 300
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT timestamp FROM historical_signals WHERE id = ?", (sig_id,))
+        sig_ts_val = float(c.fetchone()["timestamp"])
+        conn.close()
+
+        ist = pytz.timezone('Asia/Kolkata')
+        sig_dt_val = datetime.datetime.fromtimestamp(sig_ts_val, ist)
+        session_1525_dt = sig_dt_val.replace(hour=15, minute=25, second=0, microsecond=0)
+        session_1535_dt = sig_dt_val.replace(hour=15, minute=35, second=0, microsecond=0)
         eod_candle = {
-            "timestamp": candle_ts,
+            "timestamp": session_1525_dt.timestamp(),
             "open": 540.0,
             "high": 555.0,
             "low": 535.0,
@@ -1532,7 +1540,7 @@ class TestIntradayScreenerCore(unittest.TestCase):
             "current_price": 550.0,
             "is_completed": True
         }
-        storage.evaluate_open_outcomes({sym: eod_candle}, force_eod=True, evaluation_time=now_ts)
+        storage.evaluate_open_outcomes({sym: eod_candle}, force_eod=True, evaluation_time=session_1535_dt.timestamp())
 
         conn = storage.get_db_connection()
         c = conn.cursor()
