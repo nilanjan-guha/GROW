@@ -170,18 +170,23 @@ class TestInstitutionalFootprint(unittest.TestCase):
                 )
                 cur.execute(
                     "INSERT INTO institutional_deals (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
-                    ("TESTMIG", "C3", "NSE", "BULK", "BUY", 10, 100, 1000, "2026-11-28", "mig_chk_3"),
+                    ("TESTMIG", "C3", "NSE", "BULK", "BUY", 10, 100, 1000, "29-Nov-2026", "mig_chk_3"),
+                )
+                cur.execute(
+                    "INSERT INTO institutional_deals (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, checksum) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
+                    ("TESTMIG", "C4", "NSE", "BULK", "BUY", 10, 100, 1000, "", "mig_chk_4"),
                 )
                 conn.commit()
                 conn.close()
 
-                # Trigger backfill
+                # Trigger backfill twice (idempotency check)
+                InstitutionalStockMemory.ensure_tables()
                 InstitutionalStockMemory.ensure_tables()
                 hist = InstitutionalStockMemory.get_stock_history("TESTMIG", limit=10)
-                self.assertEqual(len(hist), 3)
-                self.assertEqual(hist[0]["deal_date"], "2026-11-28")
+                self.assertEqual(len(hist), 4)
+                self.assertEqual(hist[0]["deal_date"], "29-Nov-2026")
+                self.assertEqual(hist[0]["deal_date_iso"], "2026-11-29")
                 self.assertEqual(hist[1]["deal_date"], "2026-11-20")
-                self.assertEqual(hist[2]["deal_date_iso"], "")
 
 
 if __name__ == "__main__":

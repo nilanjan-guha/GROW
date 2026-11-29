@@ -127,7 +127,20 @@
                     <!-- Side-by-Side: Entry Ready & Preparing Coils -->
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
                         <!-- Entry Ready Section -->
-                        <div class="card">
+                        <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
                             <div class="card-header">
                                 <span>🎯 Entry Ready</span>
                                 <span class="badge badge-bull" id="entryBadgeCount">0 Active</span>
@@ -142,7 +155,20 @@
                         </div>
 
                         <!-- Preparing Coils Section -->
-                        <div class="card">
+                        <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
                             <div class="card-header">
                                 <span>⚡ Preparing Coils</span>
                                 <span class="badge badge-stage" id="prepBadgeCount">0 Coiling</span>
@@ -158,6 +184,19 @@
                     </div>
 
                     <!-- Sector Heat Overview -->
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
+                        </div>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <span>🏭 Trending Sectors (Groww Live)</span>
@@ -197,6 +236,19 @@
                         </div>
                     </div>
 
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
+                        </div>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <span>📜 F&O Institutional Event History</span>
@@ -233,6 +285,19 @@
                             <div class="metric-label">Historical Win Rate</div>
                             <div class="metric-value" id="histWinRate" style="color:#48DBFB;">--%</div>
                             <div class="metric-sub" id="histTotalCount">0 Signals</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
                         </div>
                     </div>
 
@@ -278,6 +343,19 @@
                             <button class="btn-subtle" onclick="loadPerformanceStats()">🔄 Refresh</button>
                         </div>
                         <div id="strategyBreakdownContainer" style="margin-top:10px;"></div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
+                        </div>
                     </div>
 
                     <div class="card">
@@ -352,6 +430,19 @@
                         <div id="learnLargeDealsContainer"
                             style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
                             <div class="skeleton" style="height:80px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔍 Stock Footprint Explorer</span>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="text" id="instSearchInput" class="search-input" placeholder="Symbol (e.g. RELIANCE)" style="width:180px;">
+                                <button class="btn-subtle" onclick="inspectInstitutionalStock()">Inspect</button>
+                            </div>
+                        </div>
+                        <div id="instFootprintSummary" style="margin-top:12px;">
+                            <div class="empty-state"><div class="empty-emoji">🏛️</div><div>Enter an F&O symbol above and click Inspect to view its institutional footprint.</div></div>
                         </div>
                     </div>
 

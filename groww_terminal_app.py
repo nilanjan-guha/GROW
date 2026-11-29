@@ -2492,14 +2492,14 @@ def get_institutional_history():
             conn = get_db_connection()
             cur = conn.cursor()
             fno_set = sorted({
-                str(item.get("symbol") if isinstance(item, dict) else item).replace(".NS", "").strip().upper()
+                str(item.get("symbol") if isinstance(item, dict) else item).replace(".NS", "").replace(".BO", "").strip().upper()
                 for item in screener_state.get("fno_universe", [])
                 if item
             })
             if fno_set:
                 placeholders = ",".join("?" for _ in fno_set)
                 cur.execute(
-                    f"SELECT * FROM institutional_deals WHERE UPPER(REPLACE(symbol, '.NS', '')) IN ({placeholders}) ORDER BY deal_date_iso DESC, id DESC LIMIT 25",
+                    f"SELECT * FROM institutional_deals WHERE UPPER(REPLACE(REPLACE(symbol, '.NS', ''), '.BO', '')) IN ({placeholders}) ORDER BY deal_date_iso DESC, id DESC LIMIT 25",
                     fno_set,
                 )
             else:
