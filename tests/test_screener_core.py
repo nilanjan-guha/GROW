@@ -416,6 +416,25 @@ class TestIntradayScreenerCore(unittest.TestCase):
         )
         self.assertIsNone(res_empty_depth)
 
+        # 4. Empty/zero bid/ask depth without hard rejection produces execution_feasibility="REJECTED_EMPTY_DEPTH"
+        # and MUST NOT be actionable (is_actionable = False)
+        empty_bids_depth = {"best_bid": 0.0, "best_ask": 100.1, "total_bid_qty": 0, "total_ask_qty": 5000}
+        res_empty_bids = OpportunityRankingEngine.evaluate_stock_opportunity(
+            stock_df=self.df_5m, symbol="TEST_ZERO_BID.NS", sector_change=0.0, nifty_df=self.df_5m, market_depth=empty_bids_depth
+        )
+        self.assertIsNotNone(res_empty_bids)
+        self.assertEqual(res_empty_bids["execution_feasibility"], "REJECTED_EMPTY_DEPTH")
+        self.assertFalse(res_empty_bids["is_actionable"])
+
+        # 5. When require_verified_execution=True is specified, UNKNOWN depth cannot be actionable
+        res_req_ver = OpportunityRankingEngine.evaluate_stock_opportunity(
+            stock_df=self.df_5m, symbol="TEST_REQ_VER.NS", sector_change=0.0, nifty_df=self.df_5m,
+            market_depth=None, liquidity_config={"require_verified_execution": True}
+        )
+        self.assertIsNotNone(res_req_ver)
+        self.assertEqual(res_req_ver["execution_feasibility"], "UNKNOWN")
+        self.assertFalse(res_req_ver["is_actionable"])
+
         # Verify that is_actionable in watchlist preserves candidate's original is_actionable flag (P1 Bug Fix)
         # Even if stage is CONFIRMED, if is_actionable was False, watchlist must preserve False!
         cand_non_actionable = dict(res)

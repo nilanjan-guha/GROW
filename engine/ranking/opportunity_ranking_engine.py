@@ -831,10 +831,22 @@ class OpportunityRankingEngine:
         latest_candle_timestamp = str(stock_df.index[-1]) if stock_df is not None and not stock_df.empty else ""
 
         # Explicit actionability flag: strictly requires confirmed stage or confirmed ignition breakout with validated risk
-        # CONFIRMED and IGNITION (breakouts with confirmed risk & RVOL) are actionable entries!
+        # AND verified execution safety!
+        # P1 Requirement: Order-book validation must guarantee an execution-safe signal.
+        # If execution_feasibility is REJECTED (e.g. empty depth or crossed book), actionability is strictly False.
+        # If require_execution_safety is set (or require_order_book_depth is True), execution_feasibility must be VERIFIED_LIQUID.
+        # If market depth is not provided (UNKNOWN), it may only qualify if no explicit depth rejections occurred,
+        # but candidates with REJECTED_EMPTY_DEPTH or INVALID_CROSSED_BOOK are never actionable!
+        execution_is_safe = (execution_feasibility != "REJECTED_EMPTY_DEPTH" and 
+                             execution_feasibility != "INVALID_CROSSED_BOOK")
+        if liq_cfg.get("require_order_book_depth", False) or liq_cfg.get("require_verified_execution", False):
+            execution_is_safe = (execution_feasibility == "VERIFIED_LIQUID")
+
         is_actionable = bool(
-            (stage == "CONFIRMED" and has_valid_structural_risk and computed_rr >= 1.05) or
-            (stage == "IGNITION" and has_ignition_risk_gate and computed_rr >= 1.05 and rvol >= 1.10)
+            execution_is_safe and (
+                (stage == "CONFIRMED" and has_valid_structural_risk and computed_rr >= 1.05) or
+                (stage == "IGNITION" and has_ignition_risk_gate and computed_rr >= 1.05 and rvol >= 1.10)
+            )
         )
 
         return {
