@@ -2502,9 +2502,13 @@ def get_institutional_history():
                     f"SELECT * FROM institutional_deals WHERE UPPER(REPLACE(REPLACE(symbol, '.NS', ''), '.BO', '')) IN ({placeholders}) ORDER BY deal_date_iso DESC, id DESC LIMIT 25",
                     fno_set,
                 )
+                deals = [dict(r) for r in cur.fetchall()]
+                if not deals:
+                    cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
+                    deals = [dict(r) for r in cur.fetchall()]
             else:
                 cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
-            deals = [dict(r) for r in cur.fetchall()]
+                deals = [dict(r) for r in cur.fetchall()]
             conn.close()
         return jsonify({"success": True, "symbol": symbol or "ALL", "deals": deals})
     except Exception as e:
