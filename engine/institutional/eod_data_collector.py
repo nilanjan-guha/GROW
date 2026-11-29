@@ -35,11 +35,31 @@ class EODDataCollector:
                 "delivery_change_pct": None,
             }
 
-        closes = daily_df[close_col].squeeze()
-        vols = daily_df[vol_col].squeeze()
+        closes = pd.to_numeric(daily_df[close_col].squeeze(), errors="coerce").dropna()
+        vols = pd.to_numeric(daily_df[vol_col].squeeze(), errors="coerce").dropna()
+        if len(closes) < 2 or len(vols) < 2:
+            return {
+                "status": "UNKNOWN",
+                "close": None,
+                "prev_close": None,
+                "eod_return_pct": None,
+                "avg_turnover": None,
+                "delivery_pct": delivery_pct,
+                "delivery_change_pct": None,
+            }
 
         curr_c = float(closes.iloc[-1])
         prev_c = float(closes.iloc[-2])
+        if curr_c <= 0 or prev_c <= 0:
+            return {
+                "status": "UNKNOWN",
+                "close": None,
+                "prev_close": None,
+                "eod_return_pct": None,
+                "avg_turnover": None,
+                "delivery_pct": delivery_pct,
+                "delivery_change_pct": None,
+            }
         eod_ret = round(((curr_c - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else None
 
         tail_n = min(20, len(daily_df))

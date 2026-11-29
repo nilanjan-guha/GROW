@@ -92,10 +92,19 @@ class BSEDealsCollector:
                     rec["checksum"] = DealNormalizer.compute_checksum(rec)
                     enriched.append(rec)
 
+                if len(rows) == 0:
+                    bse_status = "EMPTY"
+                elif len(enriched) == 0 and rejected_count > 0:
+                    bse_status = "INVALID_DATA"
+                elif len(enriched) > 0 and rejected_count > 0:
+                    bse_status = "PARTIAL"
+                else:
+                    bse_status = "HEALTHY"
+
                 self.health.update({
-                    "status": "HEALTHY" if enriched else "EMPTY",
-                    "last_success_ts": retrieved_at,
-                    "last_error": None,
+                    "status": bse_status,
+                    "last_success_ts": retrieved_at if bse_status in ("HEALTHY", "EMPTY", "PARTIAL") else None,
+                    "last_error": "All returned rows failed validation" if bse_status == "INVALID_DATA" else None,
                     "record_count": len(enriched),
                     "rejected_count": rejected_count,
                 })

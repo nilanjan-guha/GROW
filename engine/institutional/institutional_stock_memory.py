@@ -26,6 +26,7 @@ class InstitutionalStockMemory:
                 price REAL,
                 deal_value REAL,
                 deal_date TEXT,
+                deal_date_iso TEXT,
                 is_paired INTEGER DEFAULT 0,
                 pairing_status TEXT DEFAULT 'UNPAIRED',
                 checksum TEXT UNIQUE,
@@ -36,6 +37,11 @@ class InstitutionalStockMemory:
             cur.execute("ALTER TABLE institutional_deals ADD COLUMN pairing_status TEXT DEFAULT 'UNPAIRED'")
         except sqlite3.OperationalError:
             pass
+        try:
+            cur.execute("ALTER TABLE institutional_deals ADD COLUMN deal_date_iso TEXT")
+        except sqlite3.OperationalError:
+            pass
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_inst_deals_sym_date ON institutional_deals(symbol, deal_date_iso DESC, id DESC)")
         cur.execute("""
             CREATE TABLE IF NOT EXISTS institutional_source_health (
                 source TEXT PRIMARY KEY,
@@ -70,12 +76,20 @@ class InstitutionalStockMemory:
         inserted = 0
         now = time.time()
         for d in deals:
+            raw_dt = str(d.get("deal_date") or "")
+            iso_dt = ""
+            if raw_dt:
+                try:
+                    import pandas as pd
+                    iso_dt = pd.to_datetime(raw_dt).strftime("%Y-%m-%d")
+                except Exception:
+                    iso_dt = ""
             try:
                 cur.execute(
                     """
                     INSERT OR IGNORE INTO institutional_deals
-                    (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, is_paired, pairing_status, checksum, retrieved_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (symbol, client_name, exchange, deal_type, side, quantity, price, deal_value, deal_date, deal_date_iso, is_paired, pairing_status, checksum, retrieved_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         d.get("symbol"),
@@ -86,7 +100,8 @@ class InstitutionalStockMemory:
                         d.get("quantity", 0.0),
                         d.get("price", 0.0),
                         d.get("deal_value", 0.0),
-                        d.get("deal_date", ""),
+                        raw_dt,
+                        iso_dt,
                         1 if d.get("is_paired") else 0,
                         d.get("pairing_status", "UNPAIRED"),
                         d.get("checksum"),
@@ -108,21 +123,12 @@ class InstitutionalStockMemory:
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute(
-            "SELECT * FROM institutional_deals WHERE symbol = ?",
-            (clean_sym,),
+            "SELECT * FROM institutional_deals WHERE symbol = ? ORDER BY deal_date_iso DESC, id DESC LIMIT ?",
+            (clean_sym, limit),
         )
         rows = [dict(r) for r in cur.fetchall()]
         conn.close()
-
-        def _parse_dt(row):
-            try:
-                import pandas as pd
-                return pd.to_datetime(row.get("deal_date") or "").timestamp()
-            except Exception:
-                return 0.0
-
-        rows.sort(key=lambda r: (_parse_dt(r), r.get("id", 0)), reverse=True)
-        return rows[:limit]
+        return rows
 
     @classmethod
     def save_footprint_event(cls, symbol: str, deal_date: str, footprint: Dict[str, Any], net_val: float) -> None:

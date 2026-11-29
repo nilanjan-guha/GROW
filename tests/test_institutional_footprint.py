@@ -92,6 +92,12 @@ class TestInstitutionalFootprint(unittest.TestCase):
         res = EODDataCollector.extract_eod_metrics(df)
         self.assertEqual(res["status"], "UNKNOWN")
 
+    def test_eod_nan_and_zero_prices_return_unknown(self):
+        from engine.institutional.eod_data_collector import EODDataCollector
+        df = pd.DataFrame({"Close": [0.0, float("nan")], "Volume": [1000, 2000]})
+        res = EODDataCollector.extract_eod_metrics(df)
+        self.assertEqual(res["status"], "UNKNOWN")
+
 
 if __name__ == "__main__":
     unittest.main()
