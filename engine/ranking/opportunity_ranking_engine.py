@@ -138,7 +138,12 @@ class OpportunityRankingEngine:
                 rs_accel_6 = round(((sc.iloc[-1] - c_6) / c_6) * 100, 2) if c_6 > 0 else 0.0
 
         # Synchronize Sector Index (e.g. ^NSEBANK, ^CNXIT) strictly to exact matching completed candle timestamp
+        # 1. sector_change_pct: Cumulative session movement from market open
+        # 2. sector_5m_return_pct: Short-term return of the latest completed 5-minute sector candle vs its open
+        # 3. sector_3bar_return_pct: 3-bar short-term momentum
         actual_sector_pct = float(sector_change_pct)
+        sector_5m_return_pct = 0.0
+        sector_3bar_return_pct = 0.0
         is_sector_aligned = False
         sector_rs_available = False
 
@@ -160,12 +165,22 @@ class OpportunityRankingEngine:
                 latest_stock_ts = today_stock.index[-1]
                 if latest_sec_ts == latest_stock_ts:
                     sec_joined = pd.DataFrame({"stock_c": today_stock['Close']}).join(
-                        pd.DataFrame({"sec_c": today_sec['Close']}), how="inner"
+                        pd.DataFrame({"sec_c": today_sec['Close'], "sec_o": today_sec['Open']}), how="inner"
                     ).dropna()
                     if not sec_joined.empty:
                         sec_open = float(today_sec['Open'].iloc[0])
                         sec_last = float(sec_joined['sec_c'].iloc[-1])
+                        sec_latest_bar_o = float(sec_joined['sec_o'].iloc[-1])
+                        
                         actual_sector_pct = float(((sec_last - sec_open) / sec_open) * 100) if sec_open > 0 else 0.0
+                        sector_5m_return_pct = float(((sec_last - sec_latest_bar_o) / sec_latest_bar_o) * 100) if sec_latest_bar_o > 0 else 0.0
+                        
+                        if len(sec_joined) >= 4:
+                            sec_prev3 = float(sec_joined['sec_c'].iloc[-4])
+                            sector_3bar_return_pct = float(((sec_last - sec_prev3) / sec_prev3) * 100) if sec_prev3 > 0 else 0.0
+                        else:
+                            sector_3bar_return_pct = sector_5m_return_pct
+
                         is_sector_aligned = True
                         sector_rs_available = True
 
@@ -176,6 +191,8 @@ class OpportunityRankingEngine:
         return {
             "stock_change_pct": round(stock_change_pct, 2),
             "sector_change_pct": round(actual_sector_pct, 2) if is_sector_aligned else None,
+            "sector_5m_return_pct": round(sector_5m_return_pct, 2) if is_sector_aligned else None,
+            "sector_3bar_return_pct": round(sector_3bar_return_pct, 2) if is_sector_aligned else None,
             "nifty_change_pct": round(nifty_change_pct, 2) if is_aligned else None,
             "rs_nifty": rs_nifty,
             "rs_sector": rs_sector,
@@ -251,20 +268,36 @@ class OpportunityRankingEngine:
         if recent_v < min_recent_v or avg_traded_value_10 < min_avg_turnover or zero_vol_bars > max_zero_vol_bars:
             return None
 
-        # 3. Execution check via real bid-ask spread and order-book depth (when market_depth dict is available)
-        # market_depth format: {"best_bid": 100.0, "best_ask": 100.1, "total_bid_qty": 50000, "total_ask_qty": 45000}
-        if market_depth and isinstance(market_depth, dict):
+        # 3. Execution check via real bid-ask spread and order-book depth
+        # P1 Fix: Explicit depth validation status. If market_depth is missing/stale/empty,
+        # it is classified as 'UNKNOWN' rather than a verified execution pass.
+        # If require_order_book_depth is True in liquidity_config, missing/stale/empty depth fails closed (returns None).
+        execution_feasibility = "UNKNOWN"
+        bid_ask_spread_pct = None
+        if market_depth is not None and isinstance(market_depth, dict) and market_depth:
             best_bid = float(market_depth.get("best_bid", 0.0) or 0.0)
             best_ask = float(market_depth.get("best_ask", 0.0) or 0.0)
-            if best_bid > 0 and best_ask > 0 and best_ask >= best_bid:
-                spread_pct = ((best_ask - best_bid) / best_bid) * 100.0
-                if spread_pct > max_allowed_spread_pct:
-                    # Wide illiquid bid-ask spread: reject execution
-                    return None
             total_bids = float(market_depth.get("total_bid_qty", 0.0) or 0.0)
             total_asks = float(market_depth.get("total_ask_qty", 0.0) or 0.0)
-            if total_bids > 0 and total_asks > 0 and (total_bids + total_asks) < 1000:
-                # Thin order book: reject execution
+
+            if best_bid <= 0 or best_ask <= 0 or total_bids <= 0 or total_asks <= 0:
+                if liq_cfg.get("require_order_book_depth", False):
+                    return None
+                execution_feasibility = "REJECTED_EMPTY_DEPTH"
+            elif best_ask < best_bid:
+                execution_feasibility = "INVALID_CROSSED_BOOK"
+                return None
+            else:
+                bid_ask_spread_pct = round(((best_ask - best_bid) / best_bid) * 100.0, 3)
+                if bid_ask_spread_pct > max_allowed_spread_pct:
+                    # Wide illiquid bid-ask spread: reject execution
+                    return None
+                if (total_bids + total_asks) < 1000:
+                    # Thin order book: reject execution
+                    return None
+                execution_feasibility = "VERIFIED_LIQUID"
+        else:
+            if liq_cfg.get("require_order_book_depth", False):
                 return None
 
         # 4. Estimated relative spread proxy (tight high-low relative to volume): reject synthetic flatlines
@@ -540,8 +573,8 @@ class OpportunityRankingEngine:
         confirmation_score = conf_bull_score if direction == "BULLISH" else (conf_bear_score if direction == "BEARISH" else max(conf_bull_score, conf_bear_score))
 
         # P0 Fix: Bayesian win-rate estimation with documented prior Beta(alpha=10, beta=10) (prior mean = 50.0%)
-        # Posterior mean = (wins + alpha) / (total_resolved + alpha + beta)
-        # Returns the actual resolved sample count and labels it historical_win_rate (not uncalibrated win_probability).
+        # Posterior mean = (exact_wins + alpha) / (exact_resolved + alpha + beta)
+        # Uses exact count fields (bull_wins, bear_wins, total_bull_resolved, total_bear_resolved) to avoid rounding distortion!
         prior_alpha = 10.0
         prior_beta = 10.0
         resolved_samples = 0
@@ -549,18 +582,14 @@ class OpportunityRankingEngine:
 
         if stock_stats and isinstance(stock_stats, dict):
             if direction == "BULLISH":
-                resolved_samples = int(stock_stats.get("bull_trades", 0)) - int(stock_stats.get("bull_unresolved", 0))
-                raw_wr = float(stock_stats.get("bull_win_rate", 50.0))
-                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
+                resolved_samples = int(stock_stats.get("total_bull_resolved", 0))
+                historical_wins = int(stock_stats.get("bull_wins", 0))
             elif direction == "BEARISH":
-                resolved_samples = int(stock_stats.get("bear_trades", 0)) - int(stock_stats.get("bear_unresolved", 0))
-                raw_wr = float(stock_stats.get("bear_win_rate", 50.0))
-                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
+                resolved_samples = int(stock_stats.get("total_bear_resolved", 0))
+                historical_wins = int(stock_stats.get("bear_wins", 0))
             else:
-                resolved_samples = (int(stock_stats.get("bull_trades", 0)) + int(stock_stats.get("bear_trades", 0)) -
-                                    int(stock_stats.get("bull_unresolved", 0)) - int(stock_stats.get("bear_unresolved", 0)))
-                raw_wr = float(stock_stats.get("overall_win_rate", 50.0))
-                historical_wins = int(round((raw_wr / 100.0) * resolved_samples)) if resolved_samples > 0 else 0
+                resolved_samples = int(stock_stats.get("total_resolved", 0))
+                historical_wins = int(stock_stats.get("bull_wins", 0)) + int(stock_stats.get("bear_wins", 0))
 
         # Bayesian posterior estimate
         posterior_mean = (historical_wins + prior_alpha) / (max(0, resolved_samples) + prior_alpha + prior_beta)
@@ -614,17 +643,23 @@ class OpportunityRankingEngine:
             except (ValueError, TypeError):
                 has_valid_structural_risk = False
 
-        # P2 Fix: Sector Intraday Confirmation Gate:
-        # If synchronized 5-minute sector benchmark is available, verify that sector intraday direction
-        # does not directly oppose trade direction before promoting to actionable CONFIRMED or IGNITION candidate.
-        # e.g., A long candidate in a sector that is actively breaking down (< -0.8% and below its 5m open) must not be promoted to actionable.
+        # Sector Intraday Confirmation Gate (Item 1 Fix):
+        # Uses both:
+        # 1. sector_change_pct (cumulative session movement from market open)
+        # 2. sector_5m_return_pct (short-term 5-minute sector candle return vs its own bar open)
+        # If the sector is actively weakening/breaking down on its 5m candle (sector_5m_return_pct < -0.3% OR cumulative < -0.8%),
+        # a long setup is marked as sector-opposed.
+        # Conversely, if sector is surging (+0.3% 5m return OR cumulative > +0.8%), a short setup is marked as sector-opposed.
         is_sector_opposed = False
-        if rs_data.get("is_sector_aligned") and rs_data.get("sector_change_pct") is not None:
-            sec_5m_chg = rs_data["sector_change_pct"]
-            if direction == "BULLISH" and sec_5m_chg < -0.8:
-                is_sector_opposed = True
-            elif direction == "BEARISH" and sec_5m_chg > 0.8:
-                is_sector_opposed = True
+        if rs_data.get("is_sector_aligned"):
+            sec_cum_chg = rs_data.get("sector_change_pct")
+            sec_5m_ret = rs_data.get("sector_5m_return_pct")
+            if direction == "BULLISH":
+                if (sec_5m_ret is not None and sec_5m_ret < -0.30) or (sec_cum_chg is not None and sec_cum_chg < -0.80):
+                    is_sector_opposed = True
+            elif direction == "BEARISH":
+                if (sec_5m_ret is not None and sec_5m_ret > 0.30) or (sec_cum_chg is not None and sec_cum_chg > 0.80):
+                    is_sector_opposed = True
 
         # Stage Classification with Calibrated Quality Gates:
         # A stock is CONFIRMED (ENTRY READY) when:
@@ -816,6 +851,8 @@ class OpportunityRankingEngine:
             "historical_win_rate": historical_win_rate,
             "resolved_samples": resolved_samples,
             "historical_wins": historical_wins,
+            "execution_feasibility": execution_feasibility,
+            "bid_ask_spread_pct": bid_ask_spread_pct,
             "stage": stage,
             "is_actionable": is_actionable,
             "stage_desc": stage_desc,

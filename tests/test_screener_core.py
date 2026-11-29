@@ -387,8 +387,34 @@ class TestIntradayScreenerCore(unittest.TestCase):
         self.assertIn("confirmation_score", res)
         self.assertIn("historical_win_rate", res)
         self.assertIn("resolved_samples", res)
+        self.assertIn("historical_wins", res)
+        self.assertIn("execution_feasibility", res)
         self.assertGreaterEqual(res["historical_win_rate"], 30.0)
         self.assertLessEqual(res["historical_win_rate"], 80.0)
+
+        # Test Order-Book Depth Execution Gate
+        # 1. Valid liquid depth
+        valid_depth = {"best_bid": 100.0, "best_ask": 100.1, "total_bid_qty": 5000, "total_ask_qty": 5000}
+        res_liq = OpportunityRankingEngine.evaluate_stock_opportunity(
+            stock_df=self.df_5m, symbol="TEST_LIQ.NS", sector_change=0.0, nifty_df=self.df_5m, market_depth=valid_depth
+        )
+        self.assertIsNotNone(res_liq)
+        self.assertEqual(res_liq["execution_feasibility"], "VERIFIED_LIQUID")
+        self.assertAlmostEqual(res_liq["bid_ask_spread_pct"], 0.1, places=2)
+
+        # 2. Illiquid wide spread (> 0.35%) -> must be rejected (return None)
+        wide_spread_depth = {"best_bid": 100.0, "best_ask": 100.5, "total_bid_qty": 5000, "total_ask_qty": 5000}
+        res_wide = OpportunityRankingEngine.evaluate_stock_opportunity(
+            stock_df=self.df_5m, symbol="TEST_WIDE.NS", sector_change=0.0, nifty_df=self.df_5m, market_depth=wide_spread_depth
+        )
+        self.assertIsNone(res_wide)
+
+        # 3. Missing / empty depth with require_order_book_depth=True -> rejected
+        res_empty_depth = OpportunityRankingEngine.evaluate_stock_opportunity(
+            stock_df=self.df_5m, symbol="TEST_EMPTY.NS", sector_change=0.0, nifty_df=self.df_5m,
+            market_depth={}, liquidity_config={"require_order_book_depth": True}
+        )
+        self.assertIsNone(res_empty_depth)
 
         # Verify that is_actionable in watchlist preserves candidate's original is_actionable flag (P1 Bug Fix)
         # Even if stage is CONFIRMED, if is_actionable was False, watchlist must preserve False!
