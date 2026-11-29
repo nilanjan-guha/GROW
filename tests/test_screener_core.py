@@ -1622,6 +1622,33 @@ class TestIntradayScreenerCore(unittest.TestCase):
         self.assertEqual(row_utc["outcome"], "CLOSED_EOD_SQUAREOFF", "UTC timezone-aware DataFrame (09:55 UTC == 15:25 IST) must successfully convert and close")
         self.assertEqual(row_utc["final_pnl"], 16.0)
 
+        # Case 3: Standard Asia/Kolkata timezone-aware DataFrame index (15:25 IST)
+        sym_ist = "TEST_EOD_IST.NS"
+        sig_id_ist = storage.log_signal({
+            "symbol": sym_ist, "direction": "BUY", "strategy": "BOS",
+            "entry_price": 500.0, "stop_loss": 490.0, "target_1": 520.0, "quantity": 100
+        })
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("UPDATE historical_signals SET timestamp = ?, datetime_str = ? WHERE id = ?", (prior_10am_ts, f"{prior_date_str} 10:00:00", sig_id_ist))
+        conn.commit()
+        conn.close()
+
+        ist_dt_index = pd.DatetimeIndex([pd.to_datetime(f"{prior_date_str} 15:25:00").tz_localize(ist)])
+        df_ist = pd.DataFrame({
+            "Open": [510.0], "High": [520.0], "Low": [508.0], "Close": [518.0], "Volume": [1000]
+        }, index=ist_dt_index)
+
+        storage.evaluate_open_outcomes({sym_ist: df_ist}, force_eod=True, evaluation_time=eval_time_ts)
+
+        conn = storage.get_db_connection()
+        c = conn.cursor()
+        c.execute("SELECT outcome, final_pnl FROM historical_signals WHERE id = ?", (sig_id_ist,))
+        row_ist = c.fetchone()
+        conn.close()
+        self.assertEqual(row_ist["outcome"], "CLOSED_EOD_SQUAREOFF", "Asia/Kolkata timezone-aware DataFrame must directly validate and close")
+        self.assertEqual(row_ist["final_pnl"], 18.0)
+
     def test_eod_squareoff_does_not_fabricate_breakeven_when_closing_price_missing(self):
         # Verify that EOD square-off leaves the signal ACTIVE rather than fabricating entry price as exit
         sym = "TEST_EOD_MISSING.NS"
