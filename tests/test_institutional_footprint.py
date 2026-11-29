@@ -98,6 +98,41 @@ class TestInstitutionalFootprint(unittest.TestCase):
         res = EODDataCollector.extract_eod_metrics(df)
         self.assertEqual(res["status"], "UNKNOWN")
 
+    def test_eod_inf_and_negative_volume_return_unknown(self):
+        from engine.institutional.eod_data_collector import EODDataCollector
+        df_inf = pd.DataFrame({"Close": [100.0, float("inf")], "Volume": [1000, 2000]})
+        self.assertEqual(EODDataCollector.extract_eod_metrics(df_inf)["status"], "UNKNOWN")
+
+        df_neg_vol = pd.DataFrame({"Close": [100.0, 102.0], "Volume": [1000, -50]})
+        self.assertEqual(EODDataCollector.extract_eod_metrics(df_neg_vol)["status"], "UNKNOWN")
+
+    def test_bse_collector_fixtures_status(self):
+        from unittest.mock import MagicMock
+        from engine.institutional.bse_deals_collector import BSEDealsCollector
+
+        col = BSEDealsCollector()
+        # 1. EMPTY
+        col.session.get = MagicMock(return_value=MagicMock(status_code=200, json=lambda: {"Table": []}))
+        self.assertEqual(col.collect(max_retries=0), [])
+        self.assertEqual(col.health["status"], "EMPTY")
+
+        # 2. INVALID_DATA
+        col.session.get = MagicMock(return_value=MagicMock(status_code=200, json=lambda: {"Table": [{"SCRIP_NAME": ""}]}))
+        self.assertEqual(col.collect(max_retries=0), [])
+        self.assertEqual(col.health["status"], "INVALID_DATA")
+
+        # 3. PARTIAL (1 valid + 1 malformed)
+        col.session.get = MagicMock(return_value=MagicMock(status_code=200, json=lambda: {
+            "Table": [
+                {"SCRIP_NAME": "RELIANCE", "CLIENT_NAME": "Fund A", "BUY_SELL": "BUY", "DEAL_TYPE": "BULK", "QTY": 1000, "PRICE": 2500, "DEAL_DATE": "29/11/2026"},
+                {"SCRIP_NAME": "TCS", "CLIENT_NAME": "", "BUY_SELL": "BUY", "QTY": 0, "PRICE": 3000, "DEAL_DATE": ""},
+            ]
+        }))
+        res = col.collect(max_retries=0)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(col.health["status"], "PARTIAL")
+        self.assertEqual(col.health["rejected_count"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

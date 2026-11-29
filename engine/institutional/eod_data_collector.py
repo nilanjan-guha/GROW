@@ -35,9 +35,14 @@ class EODDataCollector:
                 "delivery_change_pct": None,
             }
 
-        closes = pd.to_numeric(daily_df[close_col].squeeze(), errors="coerce").dropna()
-        vols = pd.to_numeric(daily_df[vol_col].squeeze(), errors="coerce").dropna()
-        if len(closes) < 2 or len(vols) < 2:
+        import numpy as np
+        aligned = pd.DataFrame({
+            "close": pd.to_numeric(daily_df[close_col].squeeze(), errors="coerce"),
+            "volume": pd.to_numeric(daily_df[vol_col].squeeze(), errors="coerce"),
+        }).replace([np.inf, -np.inf], np.nan)
+
+        # Latest trading session must be valid; never silently drop an invalid latest bar
+        if len(aligned) < 2 or aligned.iloc[-1].isna().any() or aligned.iloc[-1]["close"] <= 0 or aligned.iloc[-1]["volume"] <= 0:
             return {
                 "status": "UNKNOWN",
                 "close": None,
@@ -48,9 +53,9 @@ class EODDataCollector:
                 "delivery_change_pct": None,
             }
 
-        curr_c = float(closes.iloc[-1])
-        prev_c = float(closes.iloc[-2])
-        if curr_c <= 0 or prev_c <= 0:
+        aligned = aligned.dropna()
+        aligned = aligned[(aligned["close"] > 0) & (aligned["volume"] > 0)]
+        if len(aligned) < 2:
             return {
                 "status": "UNKNOWN",
                 "close": None,
@@ -60,6 +65,11 @@ class EODDataCollector:
                 "delivery_pct": delivery_pct,
                 "delivery_change_pct": None,
             }
+
+        closes = aligned["close"]
+        vols = aligned["volume"]
+        curr_c = float(closes.iloc[-1])
+        prev_c = float(closes.iloc[-2])
         eod_ret = round(((curr_c - prev_c) / prev_c) * 100.0, 2) if prev_c > 0 else None
 
         tail_n = min(20, len(daily_df))

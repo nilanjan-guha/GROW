@@ -1429,6 +1429,11 @@
                 bseEl.style.color = bse.status === 'HEALTHY' && !bseStale ? '#00D68F' : (bse.status === 'UNHEALTHY' ? '#FF6B6B' : '#FECA57');
                 const bseTime = bse.last_success_ts ? new Date(bse.last_success_ts * 1000).toLocaleTimeString('en-IN') : 'Never';
                 document.getElementById('instBseSub').textContent = bse.last_error ? `Err: ${bse.last_error}` : `${bse.record_count ?? 0} rec · ${bseTime}`;
+
+                if ((d.total_deals === 0 || !d.total_deals) && !window._instAutoRefreshed) {
+                    window._instAutoRefreshed = true;
+                    refreshInstitutionalSources();
+                }
             } catch (e) {}
         }
 

@@ -42,6 +42,16 @@ class InstitutionalStockMemory:
         except sqlite3.OperationalError:
             pass
         cur.execute("CREATE INDEX IF NOT EXISTS idx_inst_deals_sym_date ON institutional_deals(symbol, deal_date_iso DESC, id DESC)")
+        cur.execute("SELECT id, deal_date FROM institutional_deals WHERE deal_date_iso IS NULL AND deal_date IS NOT NULL AND deal_date != ''")
+        unmigrated = cur.fetchall()
+        if unmigrated:
+            import pandas as pd
+            for row in unmigrated:
+                try:
+                    iso_val = pd.to_datetime(row["deal_date"]).strftime("%Y-%m-%d")
+                except Exception:
+                    iso_val = ""
+                cur.execute("UPDATE institutional_deals SET deal_date_iso = ? WHERE id = ?", (iso_val, row["id"]))
         cur.execute("""
             CREATE TABLE IF NOT EXISTS institutional_source_health (
                 source TEXT PRIMARY KEY,
