@@ -2350,7 +2350,7 @@ def get_learning_stock_memory():
                     s = str(r[0]).replace(".NS", "").upper()
                     if s and not s.startswith("TEST") and not s.endswith("_STK"):
                         learned_set.add(s)
-                        if not fno_set or s in fno_set:
+                        if fno_set and s in fno_set:
                             fno_learned_set.add(s)
                 table_status[tbl] = "ok"
             except Exception as tbl_err:
@@ -2376,7 +2376,7 @@ def get_learning_stock_memory():
 
         return jsonify({
             "success": True,
-            "total_stocks_learned": len(fno_learned_set) if fno_set else len(learned_set),
+            "total_stocks_learned": len(fno_learned_set) if fno_set else None,
             "all_stocks_learned": len(learned_set),
             "fno_verified": bool(fno_set),
             "table_status": table_status,

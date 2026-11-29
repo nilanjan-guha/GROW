@@ -23,6 +23,9 @@
 
                 <div style="display:flex; gap:6px; margin-left:12px;">
                     <button class="tab-btn active" onclick="switchTab('dashboard', this)">🚀 Dashboard</button>
+                    <button class="tab-btn" onclick="switchTab('signals', this)">⚡ Signals <span id="navActiveBadge" class="badge badge-bull" style="margin-left:4px; display:none;">0</span></button>
+                    <button class="tab-btn" onclick="switchTab('performance', this)">📊 Performance</button>
+                    <button class="tab-btn" onclick="switchTab('learning', this)">🧠 Learning</button>
                 </div>
             </div>
 
@@ -1013,6 +1016,10 @@
             } catch (e) {}
         }
 
+        function isValidSymbol(sym) {
+            return typeof sym === 'string' && /^[A-Z0-9&-]{1,20}(\.NS)?$/.test(sym.trim().toUpperCase());
+        }
+
         async function loadLearningTab() {
             try {
                 const [diagRes, nseRes, calRes, memRes] = await Promise.all([
@@ -1024,26 +1031,55 @@
 
                 if (memRes.success) {
                     const totalEl = document.getElementById('learnTotalStocks');
-                    if (totalEl) totalEl.innerText = memRes.total_stocks_learned || 0;
+                    if (totalEl) {
+                        totalEl.innerText = (memRes.fno_verified && memRes.total_stocks_learned !== null)
+                            ? memRes.total_stocks_learned
+                            : 'N/A';
+                    }
                     const memEl = document.getElementById('learnStockMemoryContainer');
+                    memEl.replaceChildren();
                     const rows = memRes.recent_memory || [];
-                    memEl.innerHTML = rows.length === 0
-                        ? `<div class="empty-state"><div class="empty-emoji">📚</div><div>No stock movement memory recorded yet.</div></div>`
-                        : rows.map(r => {
-                            const sym = (r.symbol || '--').replace('.NS', '');
-                            const bullWr = r.bull_win_rate !== undefined ? `${Number(r.bull_win_rate).toFixed(1)}%` : '--';
-                            const bearWr = r.bear_win_rate !== undefined ? `${Number(r.bear_win_rate).toFixed(1)}%` : '--';
-                            const samples = r.total_samples || r.sample_count || 0;
-                            const ts = r.last_scanned_at || r.updated_at || r.datetime_str || '';
-                            return `
-                            <div class="trade-history-row" onclick="userSelectStock('${sym}')" style="cursor:pointer;">
-                                <span style="font-weight:800;">${sym}</span>
-                                <span class="badge badge-bull">Bull Win: ${bullWr}</span>
-                                <span class="badge badge-bear">Bear Win: ${bearWr}</span>
-                                <span style="font-size:0.74rem; color:#48DBFB;">Samples: <b>${samples}</b></span>
-                                <span style="font-size:0.7rem; color:#8B95A5;">${formatDateTime(ts)}</span>
-                            </div>`;
-                        }).join('');
+                    if (rows.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = '📚 No stock movement memory recorded yet.';
+                        memEl.appendChild(empty);
+                    } else {
+                        rows.forEach(r => {
+                            const rawSym = String(r.symbol || '--').toUpperCase();
+                            const sym = rawSym.replace('.NS', '');
+                            const row = document.createElement('div');
+                            row.className = 'trade-history-row';
+                            if (isValidSymbol(rawSym)) {
+                                row.style.cursor = 'pointer';
+                                row.addEventListener('click', () => userSelectStock(sym));
+                            }
+                            const s1 = document.createElement('span');
+                            s1.style.fontWeight = '800';
+                            s1.textContent = sym;
+
+                            const s2 = document.createElement('span');
+                            s2.className = 'badge badge-bull';
+                            s2.textContent = `Bull Win: ${r.bull_win_rate !== undefined ? Number(r.bull_win_rate).toFixed(1) + '%' : '--'}`;
+
+                            const s3 = document.createElement('span');
+                            s3.className = 'badge badge-bear';
+                            s3.textContent = `Bear Win: ${r.bear_win_rate !== undefined ? Number(r.bear_win_rate).toFixed(1) + '%' : '--'}`;
+
+                            const s4 = document.createElement('span');
+                            s4.style.fontSize = '0.74rem';
+                            s4.style.color = '#48DBFB';
+                            s4.textContent = `Samples: ${r.total_samples || r.sample_count || 0}`;
+
+                            const s5 = document.createElement('span');
+                            s5.style.fontSize = '0.7rem';
+                            s5.style.color = '#8B95A5';
+                            s5.textContent = formatDateTime(r.last_scanned_at || r.updated_at || r.datetime_str || '');
+
+                            row.append(s1, s2, s3, s4, s5);
+                            memEl.appendChild(row);
+                        });
+                    }
                 }
 
                 if (diagRes.success) {
@@ -1054,20 +1090,53 @@
                     document.getElementById('learnCoilsCount').innerText = stats.active_prep_count || 0;
 
                     const pmEl = document.getElementById('learnPostMortemsContainer');
-                    pmEl.innerHTML = pms.length === 0
-                        ? `<div class="empty-state"><div class="empty-emoji">🧠</div><div>No post-mortems recorded yet. Bot is actively learning from live scans.</div></div>`
-                        : pms.map(pm => {
+                    pmEl.replaceChildren();
+                    if (pms.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'empty-state';
+                        empty.textContent = '🧠 No post-mortems recorded yet. Bot is actively learning from live scans.';
+                        pmEl.appendChild(empty);
+                    } else {
+                        pms.forEach(pm => {
+                            const rawSym = String(pm.symbol || '--').toUpperCase();
+                            const sym = rawSym.replace('.NS', '');
                             const pnl = Number(pm.pnl_pct || pm.return_pct || 0);
                             const isPos = pnl >= 0;
-                            return `
-                            <div class="trade-history-row" onclick="userSelectStock('${pm.symbol || ''}')" style="cursor:pointer;">
-                                <span style="font-weight:800;">${(pm.symbol || '--').replace('.NS', '')}</span>
-                                <span class="badge ${isPos ? 'badge-bull' : 'badge-bear'}">${pm.outcome || pm.direction || '--'}</span>
-                                <span class="${isPos ? 'pnl-pill-pos' : 'pnl-pill-neg'}">${formatPct(pnl)}</span>
-                                <span style="font-size:0.74rem; color:#cbd5e1;" class="truncate">${pm.lesson || pm.reason || pm.notes || 'Pattern analyzed'}</span>
-                                <span style="font-size:0.7rem; color:#8B95A5;">${formatDateTime(pm.created_at || pm.datetime_str)}</span>
-                            </div>`;
-                        }).join('');
+
+                            const row = document.createElement('div');
+                            row.className = 'trade-history-row';
+                            if (isValidSymbol(rawSym)) {
+                                row.style.cursor = 'pointer';
+                                row.addEventListener('click', () => userSelectStock(rawSym));
+                            }
+
+                            const s1 = document.createElement('span');
+                            s1.style.fontWeight = '800';
+                            s1.textContent = sym;
+
+                            const s2 = document.createElement('span');
+                            s2.className = `badge ${isPos ? 'badge-bull' : 'badge-bear'}`;
+                            s2.textContent = pm.outcome || pm.direction || '--';
+
+                            const s3 = document.createElement('span');
+                            s3.className = isPos ? 'pnl-pill-pos' : 'pnl-pill-neg';
+                            s3.textContent = formatPct(pnl);
+
+                            const s4 = document.createElement('span');
+                            s4.className = 'truncate';
+                            s4.style.fontSize = '0.74rem';
+                            s4.style.color = '#cbd5e1';
+                            s4.textContent = pm.lesson || pm.reason || pm.notes || 'Pattern analyzed';
+
+                            const s5 = document.createElement('span');
+                            s5.style.fontSize = '0.7rem';
+                            s5.style.color = '#8B95A5';
+                            s5.textContent = formatDateTime(pm.created_at || pm.datetime_str);
+
+                            row.append(s1, s2, s3, s4, s5);
+                            pmEl.appendChild(row);
+                        });
+                    }
                 }
 
                 if (nseRes.success) {
@@ -1200,6 +1269,12 @@
             setInterval(loadActiveSignals, 15000);
             setInterval(loadNSEInstitutional, 30000);
             setInterval(cycleScanTarget, 6000);
+            setInterval(() => {
+                const learnTab = document.getElementById('tab-learning');
+                if (learnTab && learnTab.style.display !== 'none') {
+                    loadLearningTab();
+                }
+            }, 10000);
         }
 
         init();
