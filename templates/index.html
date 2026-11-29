@@ -1446,7 +1446,9 @@
                 if (!d.success) return;
                 document.getElementById('instDisclosedBuy').textContent = formatCrores(d.disclosed_buying);
                 document.getElementById('instDisclosedSell').textContent = formatCrores(d.disclosed_selling);
-                document.getElementById('instPairedSub').textContent = `Possible Paired: ${formatCrores(d.possible_paired_value)}`;
+                const netInst = Number(d.disclosed_buying || 0) - Number(d.disclosed_selling || 0);
+                const impactLabel = netInst > 0 ? 'NET BULLISH FLOW' : (netInst < 0 ? 'NET BEARISH FLOW' : 'BALANCED');
+                document.getElementById('instPairedSub').textContent = `Net: ${netInst >= 0 ? '+' : '-'}${formatCrores(Math.abs(netInst))} (${impactLabel}) · Paired: ${formatCrores(d.possible_paired_value)}`;
 
                 if (histRes.success && Array.isArray(histRes.deals)) {
                     renderInstitutionalDealsList(histRes.deals);

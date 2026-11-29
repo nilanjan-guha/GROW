@@ -2491,15 +2491,21 @@ def get_institutional_history():
             InstitutionalStockMemory.ensure_tables()
             conn = get_db_connection()
             cur = conn.cursor()
-            cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 200")
-            all_deals = [dict(r) for r in cur.fetchall()]
-            conn.close()
-            fno_set = {
+            fno_set = sorted({
                 str(item.get("symbol") if isinstance(item, dict) else item).replace(".NS", "").strip().upper()
                 for item in screener_state.get("fno_universe", [])
                 if item
-            }
-            deals = [d for d in all_deals if not fno_set or str(d.get("symbol") or "").upper() in fno_set][:25]
+            })
+            if fno_set:
+                placeholders = ",".join("?" for _ in fno_set)
+                cur.execute(
+                    f"SELECT * FROM institutional_deals WHERE UPPER(REPLACE(symbol, '.NS', '')) IN ({placeholders}) ORDER BY deal_date_iso DESC, id DESC LIMIT 25",
+                    fno_set,
+                )
+            else:
+                cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
+            deals = [dict(r) for r in cur.fetchall()]
+            conn.close()
         return jsonify({"success": True, "symbol": symbol or "ALL", "deals": deals})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
