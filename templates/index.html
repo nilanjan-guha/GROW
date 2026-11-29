@@ -23,9 +23,6 @@
 
                 <div style="display:flex; gap:6px; margin-left:12px;">
                     <button class="tab-btn active" onclick="switchTab('dashboard', this)">🚀 Dashboard</button>
-                    <button class="tab-btn" onclick="switchTab('signals', this)">⚡ Signals <span id="navActiveBadge" class="badge badge-bull" style="margin-left:4px; display:none;">0</span></button>
-                    <button class="tab-btn" onclick="switchTab('performance', this)">📊 Performance</button>
-                    <button class="tab-btn" onclick="switchTab('learning', this)">🧠 Learning</button>
                 </div>
             </div>
 
@@ -89,6 +86,30 @@
                             <div class="metric-label">FII / DII Net Flow</div>
                             <div class="metric-value" id="dashFiiDii" style="font-size:0.95rem; color:#48DBFB;">--</div>
                             <div class="metric-sub" id="dashInstBias">Institutional Bias</div>
+                        </div>
+                    </div>
+
+                    <!-- Groww Account & Live Telemetry -->
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Groww Available Margin</div>
+                            <div class="metric-value" id="dashAvailMargin" style="color:#00D68F;">--</div>
+                            <div class="metric-sub" id="dashMarginSub">Cash & Collateral</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Holdings / Positions</div>
+                            <div class="metric-value" id="dashHoldPos" style="color:#48DBFB;">0 / 0</div>
+                            <div class="metric-sub" id="dashOrdersSub">Orders: 0</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Win Rate / Total P&L</div>
+                            <div class="metric-value" id="dashWinPnl" style="color:#FECA57; font-size:0.95rem;">--% | ₹0</div>
+                            <div class="metric-sub">Historical Performance</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Stocks Learned</div>
+                            <div class="metric-value" id="dashStocksLearned" style="color:#6C5CE7;">0</div>
+                            <div class="metric-sub">Continuous Memory</div>
                         </div>
                     </div>
 
@@ -770,14 +791,14 @@
                         const clean = c.symbol.replace('.NS', '');
                         const isBull = (c.direction || '').toUpperCase() === 'BULLISH';
                         return `
-                        <div class="stock-card ${isBull ? 'bullish' : 'bearish'}" onclick="userSelectStock('${c.symbol}')">
+                        <div class="stock-card ${isBull ? 'bullish' : 'bearish'}" onclick="userSelectStock('${c.symbol}')" style="display:flex; flex-direction:column; gap:8px; padding:12px 14px;">
                             <div style="display:flex; justify-content:space-between; align-items:center;">
-                                <span style="font-weight:800;">${clean}</span>
-                                <span class="badge badge-stage">Score ${c.conviction_score || 70}</span>
+                                <span style="font-weight:900; font-size:0.95rem; color:#fff;">${clean}</span>
+                                <span class="badge badge-stage" style="font-size:0.75rem;">Score ${c.conviction_score || 70}</span>
                             </div>
-                            <div style="font-size:0.74rem; color:#8B95A5; margin-top:6px; display:flex; justify-content:space-between;">
-                                <span>${formatPrice(c.current_price)}</span>
-                                <span style="color:${isBull ? '#00D68F' : '#FF6B6B'}; font-weight:700;">${c.entry_trigger || 'Coiling'}</span>
+                            <div style="font-size:0.82rem; color:#E8E8E8; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                                <span style="font-family:'JetBrains Mono', monospace; font-weight:800;">${formatPrice(c.current_price)}</span>
+                                <span style="color:${isBull ? '#00D68F' : '#FF6B6B'}; font-weight:700; text-align:right;">${c.entry_trigger || 'Coiling'}</span>
                             </div>
                         </div>`;
                     }).join('');
@@ -814,11 +835,16 @@
                 const res = await fetch('/api/nse/institutional');
                 const d = await res.json();
                 if (!d.success) return;
-                const fii = d.fii_dii || {};
-                const fiiNet = fii.fii_net !== undefined ? `FII: ₹${fii.fii_net}Cr` : '--';
-                const diiNet = fii.dii_net !== undefined ? `DII: ₹${fii.dii_net}Cr` : '--';
+                const bias = d.bias || {};
+                const latestFiiDii = Array.isArray(d.fii_dii) && d.fii_dii.length > 0 ? d.fii_dii[0] : (d.fii_dii || {});
+                const fiiVal = bias.fii_net !== undefined ? bias.fii_net : (latestFiiDii.fii ? latestFiiDii.fii.net : undefined);
+                const diiVal = bias.dii_net !== undefined ? bias.dii_net : (latestFiiDii.dii ? latestFiiDii.dii.net : undefined);
+                const fiiNet = fiiVal !== undefined ? `FII: ₹${Number(fiiVal).toFixed(0)}Cr` : '--';
+                const diiNet = diiVal !== undefined ? `DII: ₹${Number(diiVal).toFixed(0)}Cr` : '--';
                 document.getElementById('dashFiiDii').innerText = `${fiiNet} | ${diiNet}`;
-                document.getElementById('dashInstBias').innerText = (d.bias && d.bias.bias) || 'Institutional Flow';
+                const biasText = bias.market_inst_bias || bias.bias || 'Institutional Flow';
+                const biasDate = bias.date || latestFiiDii.date || '';
+                document.getElementById('dashInstBias').innerText = biasDate ? `${biasText} (${biasDate})` : biasText;
 
                 const deals = d.large_deals || [];
                 const dealsEl = document.getElementById('nseLargeDealsContainer');
@@ -1115,6 +1141,33 @@
             selectStock(pool[autoCycleIndex].symbol, true);
         }
 
+        async function loadAccountOverview() {
+            try {
+                const [accRes, perfRes, memRes] = await Promise.all([
+                    fetch('/api/groww/account-overview').then(r => r.json()).catch(() => ({})),
+                    fetch('/api/signals/performance').then(r => r.json()).catch(() => ({})),
+                    fetch('/api/learning/stock-memory').then(r => r.json()).catch(() => ({}))
+                ]);
+                if (accRes.success) {
+                    const m = accRes.margin || {};
+                    const cash = m.clear_cash ?? m.available_cash ?? m.net_cash_available ?? m.total_margin ?? null;
+                    document.getElementById('dashAvailMargin').innerText = cash !== null ? formatPrice(cash) : 'Connected';
+                    const hCount = (accRes.holdings || []).length;
+                    const pCount = (accRes.positions || []).length;
+                    const oCount = (accRes.orders || []).length;
+                    document.getElementById('dashHoldPos').innerText = `${hCount} / ${pCount}`;
+                    document.getElementById('dashOrdersSub').innerText = `Orders: ${oCount}`;
+                }
+                if (perfRes.success && perfRes.stats) {
+                    const st = perfRes.stats;
+                    document.getElementById('dashWinPnl').innerText = `${Number(st.win_rate || 0).toFixed(1)}% | ${formatPrice(st.total_pnl || 0)}`;
+                }
+                if (memRes.success) {
+                    document.getElementById('dashStocksLearned').innerText = memRes.total_stocks_learned || 0;
+                }
+            } catch (e) {}
+        }
+
         // --- Init ---
         async function init() {
             document.body.addEventListener('click', initAudioContext, { once: true });
@@ -1126,7 +1179,8 @@
                 loadSectors(),
                 loadNSEInstitutional(),
                 loadDiagnostics(),
-                loadActiveSignals()
+                loadActiveSignals(),
+                loadAccountOverview()
             ]);
 
             setInterval(() => {
