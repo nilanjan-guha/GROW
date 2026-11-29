@@ -2391,6 +2391,51 @@ def get_learning_stock_memory():
         print(f"[STOCK_MEMORY] Fatal error: {e}")
         return jsonify({"success": False, "error": str(e)}), 500
 
+@app.route("/api/institutional/footprint")
+def get_institutional_footprint_endpoint():
+    """Runs Institutional Footprint Engine for a stock and returns classification, evidence & source health"""
+    try:
+        symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
+        from engine.institutional.nse_deals_collector import NSEDealsCollector
+        from engine.institutional.bse_deals_collector import BSEDealsCollector
+        from engine.institutional.deal_normalizer import DealNormalizer
+        from engine.institutional.client_activity_analyzer import ClientActivityAnalyzer
+        from engine.institutional.institutional_footprint_scorer import InstitutionalFootprintScorer
+        from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
+
+        nse_col = NSEDealsCollector(nse_engine=nse_engine)
+        bse_col = BSEDealsCollector()
+        raw_nse = nse_col.collect()
+        raw_bse = bse_col.collect()
+
+        normalized = [DealNormalizer.normalize_deal(r, r.get("source", "NSE")) for r in (raw_nse + raw_bse)]
+        canonical, dup_count, paired_count = DealNormalizer.deduplicate_and_detect_paired(normalized)
+        InstitutionalStockMemory.save_canonical_deals(canonical)
+
+        footprint = None
+        activity = None
+        if symbol:
+            activity = ClientActivityAnalyzer.analyze_symbol(symbol, canonical)
+            footprint = InstitutionalFootprintScorer.score(activity)
+
+        return jsonify({
+            "success": True,
+            "symbol": symbol or None,
+            "footprint": footprint,
+            "activity": activity,
+            "stats": {
+                "canonical_deals": len(canonical),
+                "duplicates_removed": dup_count,
+                "paired_deals_detected": paired_count,
+            },
+            "source_health": {
+                "NSE": nse_col.health,
+                "BSE": bse_col.health,
+            },
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
 if __name__ == "__main__":
     print("Auto-connecting to Groww API...")
     auto_connect_groww()

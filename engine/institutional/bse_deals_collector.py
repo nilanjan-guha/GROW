@@ -1,0 +1,78 @@
+import os
+import time
+import requests
+from typing import Dict, List, Any
+from engine.institutional.deal_normalizer import DealNormalizer
+
+
+class BSEDealsCollector:
+    """
+    Collects BSE Bulk & Block deals with retry, validation, and source-health tracking.
+    Treats BSE web endpoints as best-effort secondary exchange sources (fail-closed on error).
+    """
+
+    BSE_BULK_URL = "https://api.bseindia.com/BseIndiaAPI/api/BulkBlockDeal/w"
+
+    def __init__(self):
+        self.session = requests.Session()
+        self.session.headers.update({
+            "User-Agent": os.getenv(
+                "NSE_MCP_UA",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            ),
+            "Referer": "https://www.bseindia.com/",
+            "Accept": "application/json, text/plain, */*",
+        })
+        self.health: Dict[str, Any] = {
+            "source": "BSE",
+            "status": "UNKNOWN",
+            "last_success_ts": None,
+            "last_error": None,
+            "record_count": 0,
+        }
+
+    def collect(self, max_retries: int = 1) -> List[Dict[str, Any]]:
+        retrieved_at = time.time()
+        last_err = None
+        for attempt in range(max_retries + 1):
+            try:
+                resp = self.session.get(self.BSE_BULK_URL, timeout=8)
+                if resp.status_code != 200:
+                    raise RuntimeError(f"HTTP {resp.status_code}")
+                data = resp.json()
+                rows = data.get("Table", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+
+                enriched = []
+                for r in rows:
+                    rec = {
+                        "symbol": str(r.get("SCRIP_NAME") or r.get("ScripName") or r.get("symbol") or "").strip().upper(),
+                        "client_name": str(r.get("CLIENT_NAME") or r.get("ClientName") or "UNKNOWN").strip(),
+                        "buy_sell": str(r.get("DEAL_TYPE") or r.get("BuySell") or "").strip().upper(),
+                        "quantity": r.get("QTY") or r.get("Quantity") or 0,
+                        "price": r.get("PRICE") or r.get("Price") or 0,
+                        "date": str(r.get("DEAL_DATE") or r.get("Date") or "").strip(),
+                        "type": "BULK",
+                        "source": "BSE",
+                        "retrieved_at": retrieved_at,
+                    }
+                    rec["checksum"] = DealNormalizer.compute_checksum(rec)
+                    enriched.append(rec)
+
+                self.health.update({
+                    "status": "HEALTHY" if enriched else "EMPTY",
+                    "last_success_ts": retrieved_at,
+                    "last_error": None,
+                    "record_count": len(enriched),
+                })
+                return enriched
+            except Exception as e:
+                last_err = str(e)
+                if attempt < max_retries:
+                    time.sleep(0.5)
+
+        self.health.update({
+            "status": "UNHEALTHY",
+            "last_error": last_err,
+            "record_count": 0,
+        })
+        return []
