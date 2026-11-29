@@ -592,8 +592,13 @@
                     s.is_nr7 ? '<span class="badge badge-bull" style="font-size:0.6rem;">NR7</span>' : ''
                 ].filter(Boolean).join('');
 
+                const scoreVal = Number(s.score || 0);
+                const scoreColor = scoreVal >= 75 ? '#00D68F' : (scoreVal >= 55 ? '#FECA57' : (scoreVal > 0 ? '#FF6B6B' : ''));
+                const scoreBg = scoreVal >= 75 ? 'rgba(0,214,143,0.08)' : (scoreVal >= 55 ? 'rgba(254,202,87,0.06)' : '');
+                const cardStyle = `padding:10px 12px; display:flex; flex-direction:column; gap:6px;${scoreColor ? ` border-left:4px solid ${scoreColor};` : ''}${scoreBg ? ` background:${scoreBg};` : ''}`;
+
                 return `
-                <div class="stock-card ${isBull ? 'bullish' : 'bearish'} ${isSelected ? 'active' : ''}" onclick="userSelectStock('${s.symbol}')" style="padding:10px 12px; display:flex; flex-direction:column; gap:6px;">
+                <div class="stock-card ${isBull ? 'bullish' : 'bearish'} ${isSelected ? 'active' : ''}" onclick="userSelectStock('${s.symbol}')" style="${cardStyle}">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <img src="${getStockLogoUrl(clean)}" style="width:26px; height:26px; border-radius:7px; object-fit:contain; background:#141928;" onerror="this.onerror=null; this.src=makeMonogramSvg('${clean}');">
@@ -688,9 +693,14 @@
             pill.innerText = stage;
             pill.className = `stage-pill stage-${stage.toLowerCase()}`;
 
-            const score = smc.composite_score || 0;
-            document.getElementById('detailScoreText').innerText = `${score} / 100`;
-            document.getElementById('detailScoreBar').style.width = `${Math.min(100, Math.max(0, score))}%`;
+            const score = Number(smc.composite_score || 0);
+            const scoreColor = score >= 75 ? '#00D68F' : (score >= 55 ? '#FECA57' : '#FF6B6B');
+            const scoreTextEl = document.getElementById('detailScoreText');
+            scoreTextEl.innerText = `${score} / 100`;
+            scoreTextEl.style.color = scoreColor;
+            const scoreBarEl = document.getElementById('detailScoreBar');
+            scoreBarEl.style.width = `${Math.min(100, Math.max(0, score))}%`;
+            scoreBarEl.style.background = scoreColor;
 
             document.getElementById('detailActionText').innerText = smc.action || 'WAIT FOR SETUP';
             document.getElementById('detailReasoning').innerText = smc.reasoning || '--';
@@ -698,7 +708,11 @@
             document.getElementById('detailVwap').innerText = formatPrice(smc.vwap);
             document.getElementById('detailRsiRvol').innerText = `${smc.rsi || '--'} / ${smc.vol_multiplier || 1}x`;
             document.getElementById('detailEma').innerText = `${smc.ema9 || '--'} / ${smc.ema21 || '--'}`;
-            document.getElementById('detailWinRr').innerText = `${smc.probability_pct || '--'}% | 1:${smc.risk_reward_ratio || '--'}`;
+            const rawProb = smc.historical_win_rate !== undefined && smc.historical_win_rate !== null
+                ? smc.historical_win_rate
+                : smc.probability_pct;
+            const probText = (rawProb !== undefined && rawProb !== null && Number(rawProb) > 0) ? `${Number(rawProb).toFixed(1)}%` : '--%';
+            document.getElementById('detailWinRr').innerText = `${probText} | 1:${smc.risk_reward_ratio || '--'}`;
 
             document.getElementById('detailSl').innerText = formatPrice(smc.suggested_sl);
             document.getElementById('detailTp1').innerText = formatPrice(smc.suggested_tp1);
