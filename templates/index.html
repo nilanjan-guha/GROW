@@ -1,1760 +1,1114 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Finithic Intraday Scanner </title>
-    <!-- Three.js for 3D Holographic Matrix Grid & Cyberpunk Particles -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;800;900&display=swap"
-        rel="stylesheet">
-
-    <style>
-        :root {
-            --bg-void: #060913;
-            --panel-bg: rgba(10, 16, 31, 0.94);
-            --panel-border: rgba(0, 240, 255, 0.25);
-            --panel-glow: 0 4px 20px rgba(0, 0, 0, 0.85);
-            --neon-cyan: #00f0ff;
-            --neon-green: #00ffa3;
-            --neon-red: #ff2a5f;
-            --neon-amber: #ffb800;
-            --neon-purple: #b537f2;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --wireframe: rgba(0, 240, 255, 0.08);
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            user-select: none;
-        }
-
-        body {
-            background-color: var(--bg-void);
-            color: var(--text-main);
-            font-family: 'JetBrains Mono', monospace;
-            overflow-x: hidden;
-            overflow-y: hidden;
-            width: 100vw;
-            height: 100vh;
-        }
-
-        /* 3D WebGL Background Canvas */
-        #hologram3DCanvas {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            z-index: 0;
-            pointer-events: none;
-        }
-
-        /* Scanline CRT FX & Laser Sweep Overlay */
-        .cyber-grid-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            background: linear-gradient(rgba(18, 16, 38, 0) 50%, rgba(0, 0, 0, 0.15) 50%),
-                linear-gradient(90deg, rgba(255, 0, 0, 0.01), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.01));
-            background-size: 100% 4px, 8px 100%;
-            z-index: 1;
-            pointer-events: none;
-            opacity: 0.35;
-        }
-
-        .scanning-laser-beam {
-            position: fixed;
-            top: -100px;
-            left: 0;
-            width: 100vw;
-            height: 4px;
-            background: linear-gradient(90deg, transparent 0%, var(--neon-cyan) 50%, transparent 100%);
-            box-shadow: 0 0 16px var(--neon-cyan), 0 0 32px var(--neon-cyan);
-            z-index: 2;
-            pointer-events: none;
-            animation: laserSweep 6s ease-in-out infinite;
-        }
-
-        @keyframes laserSweep {
-            0% {
-                top: -20px;
-                opacity: 0;
-            }
-
-            10% {
-                opacity: 1;
-            }
-
-            90% {
-                opacity: 1;
-            }
-
-            100% {
-                top: 105vh;
-                opacity: 0;
-            }
-        }
-
-        /* Command Workspace Master Layout */
-        .hud-workspace {
-            position: relative;
-            z-index: 10;
-            display: grid;
-            grid-template-rows: 48px 1fr 28px;
-            height: 100vh;
-            width: 100vw;
-            padding: 6px 10px;
-            gap: 6px;
-            box-sizing: border-box;
-            overflow: hidden;
-        }
-
-        /* Glassmorphic Cyber Panels */
-        .cyber-panel {
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            box-shadow: var(--panel-glow);
-            backdrop-filter: blur(14px);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .cyber-panel::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 10px;
-            height: 10px;
-            border-top: 2px solid var(--neon-cyan);
-            border-left: 2px solid var(--neon-cyan);
-        }
-
-        .cyber-panel::after {
-            content: '';
-            position: absolute;
-            bottom: 0;
-            right: 0;
-            width: 10px;
-            height: 10px;
-            border-bottom: 2px solid var(--neon-cyan);
-            border-right: 2px solid var(--neon-cyan);
-        }
-
-        /* Top Command Navigation Header */
-        header.top-command-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 20px;
-            background: rgba(10, 16, 31, 0.95);
-            border-bottom: 1.5px solid var(--neon-cyan);
-            box-shadow: 0 0 20px rgba(0, 240, 255, 0.18);
-        }
-
-        .hud-brand {
-            display: flex;
-            align-items: center;
-            gap: 14px;
-            font-family: 'Orbitron', sans-serif;
-            font-size: 1.05rem;
-            letter-spacing: 1.8px;
-            font-weight: 900;
-            color: #fff;
-            text-shadow: 0 0 10px rgba(0, 240, 255, 0.8);
-        }
-
-        .pulse-orb {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: var(--neon-cyan);
-            box-shadow: 0 0 14px var(--neon-cyan);
-            animation: pulseGlow 1.8s infinite;
-        }
-
-        @keyframes pulseGlow {
-
-            0%,
-            100% {
-                transform: scale(1);
-                opacity: 1;
-            }
-
-            50% {
-                transform: scale(1.4);
-                opacity: 0.4;
-            }
-        }
-
-        .hud-badges-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .hud-pill {
-            font-size: 0.74rem;
-            font-weight: 700;
-            padding: 5px 12px;
-            border-radius: 5px;
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            background: rgba(0, 0, 0, 0.55);
-            letter-spacing: 0.6px;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .audio-ctrl-btn {
-            font-size: 0.76rem;
-            font-weight: 800;
-            padding: 5px 14px;
-            border-radius: 5px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            font-family: 'JetBrains Mono', monospace;
-            border: 1px solid var(--neon-green);
-            background: rgba(0, 255, 163, 0.14);
-            color: var(--neon-green);
-        }
-
-        .audio-ctrl-btn:hover {
-            box-shadow: 0 0 14px var(--neon-green);
-            background: var(--neon-green);
-            color: #000;
-        }
-
-        /* 3-Column Glass Cyber Grid */
-        .main-cockpit-grid {
-            display: grid;
-            grid-template-columns: 280px 1fr 280px;
-            gap: 8px;
-            height: 100%;
-            min-height: 0;
-            overflow: hidden;
-        }
-
-        @media (max-width: 1400px) {
-            .main-cockpit-grid {
-                grid-template-columns: 250px 1fr 250px;
-            }
-        }
-
-        @media (max-width: 1100px) {
-            .hud-workspace {
-                display: flex;
-                flex-direction: column;
-                height: auto;
-                min-height: 100vh;
-                overflow-y: auto;
-            }
-            body {
-                overflow-y: auto;
-            }
-            .main-cockpit-grid {
-                grid-template-columns: 1fr;
-                height: auto;
-            }
-        }
-
-        /* Column Headers */
-        .panel-title-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 8px 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.10);
-            background: rgba(0, 0, 0, 0.35);
-            font-size: 0.80rem;
-            font-weight: 800;
-            letter-spacing: 1.2px;
-            flex-shrink: 0;
-        }
-
-        /* Stock Cards (3D Tilt effect) */
-        .stock-mover-card {
-            background: rgba(15, 23, 42, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.10);
-            border-left: 4px solid #64748b;
-            border-radius: 6px;
-            padding: 8px 10px;
-            margin-bottom: 6px;
-            cursor: pointer;
-            transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, border-color 0.2s;
-        }
-
-        .stock-mover-card:hover {
-            transform: translateX(3px) scale(1.01);
-            background: rgba(30, 41, 59, 0.90);
-            border-color: var(--neon-cyan);
-            box-shadow: 0 0 16px rgba(0, 240, 255, 0.30);
-        }
-
-        .stock-mover-card.active-selected {
-            border-left: 5px solid var(--neon-cyan) !important;
-            background: rgba(0, 240, 255, 0.12);
-            box-shadow: 0 0 18px rgba(0, 240, 255, 0.40);
-        }
-
-        /* Center Cockpit Layout */
-        .center-stage {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            overflow-y: auto;
-            padding-right: 4px;
-            height: 100%;
-            min-height: 0;
-        }
-
-        /* Real-time 3D Radar Scanner Visualizer Card */
-        .radar-scan-canvas-container {
-            position: relative;
-            min-height: 85px;
-            background: radial-gradient(circle at center, rgba(0, 240, 255, 0.10) 0%, rgba(3, 7, 18, 0.96) 75%);
-            border: 1.5px solid rgba(0, 240, 255, 0.30);
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 6px 16px;
-            overflow: hidden;
-            flex-shrink: 0;
-        }
-
-        /* Circular Radar HUD Graphic */
-        .radar-sweep-dial {
-            position: relative;
-            width: 72px;
-            height: 72px;
-            border-radius: 50%;
-            border: 1.5px dashed rgba(0, 240, 255, 0.5);
-            box-shadow: 0 0 18px rgba(0, 240, 255, 0.25);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
-        }
-
-        .radar-sweep-dial::after {
-            content: '';
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            background: conic-gradient(from 0deg, transparent 0deg, transparent 270deg, rgba(0, 240, 255, 0.6) 360deg);
-            animation: radarSpin 3.5s linear infinite;
-        }
-
-        @keyframes radarSpin {
-            0% {
-                transform: rotate(0deg);
-            }
-
-            100% {
-                transform: rotate(360deg);
-            }
-        }
-
-        /* Confirmed Trade Execution Box */
-        .trade-decision-matrix {
-            background: rgba(10, 16, 31, 0.92);
-            border: 1.5px solid rgba(255, 255, 255, 0.14);
-            border-radius: 8px;
-            padding: 7px 12px;
-            flex-shrink: 0;
-        }
-
-        .metric-tiles-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 6px;
-            margin-top: 6px;
-        }
-
-        .m-tile {
-            background: rgba(15, 23, 42, 0.75);
-            border: 1px solid rgba(255, 255, 255, 0.10);
-            border-radius: 6px;
-            padding: 5px 8px;
-        }
-
-        .m-tile .label {
-            font-size: 0.60rem;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            font-weight: 600;
-        }
-
-        .m-tile .val {
-            font-size: 0.88rem;
-            font-weight: 900;
-            color: #fff;
-            margin-top: 2px;
-        }
-
-        /* Dual Tracked Section: PREPARING vs ENTRY READY */
-        .opportunities-cockpit {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-            flex: 1;
-            min-height: 140px;
-            max-height: 250px;
-            margin-bottom: 2px;
-        }
-
-        @media (max-width: 900px) {
-            .opportunities-cockpit {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        /* Custom Scrollbars */
-        ::-webkit-scrollbar {
-            width: 4px;
-            height: 4px;
-        }
-
-        ::-webkit-scrollbar-track {
-            background: rgba(0, 0, 0, 0.2);
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: rgba(0, 240, 255, 0.35);
-            border-radius: 2px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: var(--neon-cyan);
-        }
-
-        /* Bottom Status Telemetry Footer */
-        footer.hud-footer-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0 12px;
-            background: rgba(5, 10, 20, 0.92);
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
-            font-size: 0.65rem;
-            color: var(--text-muted);
-        }
-    </style>
+    <title>GROW // F&O Quant Terminal</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
 </head>
-
 <body>
-    <!-- 3D Three.js Holographic Matrix Canvas -->
-    <canvas id="hologram3DCanvas"></canvas>
-    <div class="cyber-grid-overlay"></div>
-    <div class="scanning-laser-beam"></div>
-
-    <div class="hud-workspace">
-        <!-- TOP COMMAND BAR -->
-        <header class="top-command-bar cyber-panel">
-            <div class="hud-brand">
-                <div class="pulse-orb"></div>
-                <span>CYBER QUANT // 3D F&O DYNAMIC SNIPER</span>
-            </div>
-
-            <div class="hud-badges-group">
-                <span class="hud-pill" id="mktBadge"
-                    style="color:var(--neon-amber); border-color:var(--neon-amber);">FEED CONNECTING...</span>
-                <span class="hud-pill" style="color:var(--neon-cyan); border-color:var(--neon-cyan);">219 F&O
-                    ACTIVE</span>
-                <span class="hud-pill" id="trackerBadge"
-                    style="color:var(--neon-green); border-color:var(--neon-green); background:rgba(0,255,163,0.08);">⚡
-                    TRACKER: 0 COILS</span>
-                <span class="hud-pill" id="learningBadge"
-                    style="color:var(--neon-amber); border-color:var(--neon-amber); background:rgba(255,170,0,0.08);">🧠
-                    LEARNER: ACTIVE</span>
-                <span class="hud-pill" id="timerBadge" style="color:#fff;">NEXT SCAN: 05:00</span>
-
-                <button class="audio-ctrl-btn" id="audioToggleBtn" onclick="toggleAudioMute()">🔊 AUDIO: ON</button>
-                <button class="audio-ctrl-btn" onclick="testChimeSound()"
-                    style="border-color:var(--neon-cyan); color:var(--neon-cyan); background:rgba(0,240,255,0.1);">TEST
-                    🔔</button>
-            </div>
-        </header>
-
-        <!-- MAIN 3-COLUMN COCKPIT -->
-        <div class="main-cockpit-grid">
-            <!-- COLUMN 1: BULLISH F&O MOVERS -->
-            <div class="cyber-panel">
-                <div class="panel-title-bar">
-                    <span style="color:var(--neon-green); display:flex; align-items:center; gap:6px;">
-                        <span>▲</span> BULLISH F&O MOVERS
-                    </span>
-                    <span style="color:var(--text-muted); font-size:0.62rem;">CALL / BUY FLOW</span>
-                </div>
-                <div id="bullishSectors" style="overflow-y:auto; height:calc(100% - 36px); padding:8px 6px;">
-                    <div style="font-size:0.68rem; color:var(--text-muted); text-align:center; padding-top:40px;">
-                        Scanning 219 F&O momentum order books...
+    <div class="app-shell">
+        <!-- TOP NAVIGATION -->
+        <nav class="top-nav">
+            <div style="display:flex; align-items:center; gap:16px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg, #6C5CE7, #00D68F); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:1.1rem; color:#fff; box-shadow:0 4px 14px rgba(108,92,231,0.4);">G</div>
+                    <div>
+                        <div style="font-weight:900; font-size:1.05rem; letter-spacing:0.5px; color:#fff;">GROW <span style="font-weight:600; font-size:0.75rem; color:#48DBFB;">F&O</span></div>
                     </div>
                 </div>
+
+                <div style="display:flex; gap:6px; margin-left:12px;">
+                    <button class="tab-btn active" onclick="switchTab('dashboard', this)">🚀 Dashboard</button>
+                    <button class="tab-btn" onclick="switchTab('signals', this)">⚡ Signals <span id="navActiveBadge" class="badge badge-bull" style="margin-left:4px; display:none;">0</span></button>
+                    <button class="tab-btn" onclick="switchTab('performance', this)">📊 Performance</button>
+                    <button class="tab-btn" onclick="switchTab('learning', this)">🧠 Learning</button>
+                </div>
             </div>
 
-            <!-- COLUMN 2: CENTER COCKPIT -->
-            <div class="center-stage">
-                <!-- 3D Holographic Radar Scanner HUD -->
-                <div class="radar-scan-canvas-container cyber-panel">
-                    <div style="display:flex; align-items:center; gap:16px;">
-                        <!-- Radar Sweep Dial (Shows clean live ticker text and continuous radar sweep) -->
-                        <div class="radar-sweep-dial">
-                            <span style="font-size:0.86rem; font-weight:900; color:var(--neon-cyan); letter-spacing:1px; text-shadow:0 0 10px rgba(0,240,255,0.7);"
-                                id="radarTargetSymbol">NIFTY</span>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div id="mktStatusPill" class="badge badge-warning">
+                    <span class="live-dot" id="mktLiveDot" style="background:#FECA57;"></span>
+                    <span id="mktStatusText">CONNECTING...</span>
+                </div>
+                <div class="badge badge-neutral" id="fnoCountPill">219 F&O</div>
+                <div class="badge badge-stage" id="trackerPill">⚡ 0 Coils</div>
+                <div class="badge badge-neutral" id="scanTimerPill" style="font-family:'JetBrains Mono', monospace;">⏱️ 05:00</div>
+                <button class="btn-subtle" id="audioToggleBtn" onclick="toggleAudioMute()">🔊 Sound ON</button>
+                <button class="btn-subtle" onclick="testChimeSound()">🔔</button>
+            </div>
+        </nav>
+
+        <!-- MAIN 3-COLUMN GRID -->
+        <div class="main-grid">
+            <!-- LEFT SIDEBAR: BULLISH & BEARISH MOVERS -->
+            <aside class="card" style="display:flex; flex-direction:column; min-height:0; padding:0; overflow:hidden;">
+                <div class="card-header" style="padding:12px 14px; border-bottom:1px solid rgba(255,255,255,0.06);">
+                    <span>🔥 F&O Movers</span>
+                    <div style="display:flex; gap:4px;">
+                        <button class="sector-chip active" id="filterAllBtn" onclick="filterSidebar('all', this)">All</button>
+                        <button class="sector-chip" id="filterBullBtn" onclick="filterSidebar('bull', this)">Bull</button>
+                        <button class="sector-chip" id="filterBearBtn" onclick="filterSidebar('bear', this)">Bear</button>
+                    </div>
+                </div>
+                <div style="padding:8px 12px; border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <input type="text" id="stockSearchInput" class="search-input" placeholder="🔍 Search F&O stock..." oninput="renderSidebarLists()">
+                </div>
+                <div id="sidebarStockList" style="flex:1; overflow-y:auto; padding:10px;">
+                    <div class="skeleton" style="height:64px; margin-bottom:8px;"></div>
+                    <div class="skeleton" style="height:64px; margin-bottom:8px;"></div>
+                    <div class="skeleton" style="height:64px; margin-bottom:8px;"></div>
+                </div>
+            </aside>
+
+            <!-- CENTER STAGE: TABBED CONTENT -->
+            <main style="min-height:0; overflow-y:auto; padding-right:4px;">
+                <!-- TAB 1: DASHBOARD -->
+                <div id="tab-dashboard" class="tab-content" style="display:block;">
+                    <!-- Top Summary Metrics -->
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Market Status</div>
+                            <div class="metric-value" id="dashMktStatus" style="font-size:0.95rem; color:#FECA57;">Checking...</div>
+                            <div class="metric-sub" id="dashSessionDate">--</div>
                         </div>
-                        <!-- Company Avatar / Brand Icon Circle (Mounted right beside the radar dial) -->
-                        <div id="radarStockIconWrapper" style="position:relative; width:56px; height:56px; flex-shrink:0; display:flex; align-items:center; justify-content:center; border-radius:50%; background:#0b1329; border:2px solid var(--neon-cyan); box-shadow:0 0 16px rgba(0,240,255,0.35);">
-                            <img id="radarStockIcon" src=""
-                                style="width:100%; height:100%; border-radius:50%; object-fit:contain; background:#0f172a;"
-                                onerror="this.onerror=null; this.src=makeMonogramSvg(document.getElementById('radarTargetSymbol').innerText);">
+                        <div class="metric-card">
+                            <div class="metric-label">Entry Ready</div>
+                            <div class="metric-value" id="dashEntryCount" style="color:#00D68F;">0</div>
+                            <div class="metric-sub">Confirmed 5m Breakouts</div>
                         </div>
-                        <div>
-                            <div style="display:flex; align-items:baseline; gap:14px;">
-                                <span style="font-size:1.60rem; font-weight:900; color:#fff;"
-                                    id="radarStockTitle">AWAITING SELECTION...</span>
-                                <span style="font-size:1.40rem; font-weight:900; color:var(--neon-green);"
-                                    id="radarStockLivePrice">--</span>
-                                <span
-                                    style="font-size:0.88rem; font-weight:900; color:var(--neon-cyan); background:rgba(0,240,255,0.15); padding:4px 12px; border-radius:4px; border:1px solid rgba(0,240,255,0.4);"
-                                    id="radarStockScore">SCORE --/100</span>
+                        <div class="metric-card">
+                            <div class="metric-label">Preparing Coils</div>
+                            <div class="metric-value" id="dashPrepCount" style="color:#6C5CE7;">0</div>
+                            <div class="metric-sub">Pre-breakout Setups</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">FII / DII Net Flow</div>
+                            <div class="metric-value" id="dashFiiDii" style="font-size:0.95rem; color:#48DBFB;">--</div>
+                            <div class="metric-sub" id="dashInstBias">Institutional Bias</div>
+                        </div>
+                    </div>
+
+                    <!-- Confirmed Live Signals Section (On Dashboard) -->
+                    <div class="card" style="margin-bottom:14px; border-color:rgba(0,214,143,0.3);">
+                        <div class="card-header">
+                            <span>⚡ Confirmed Live Signals</span>
+                            <span class="badge badge-bull" id="dashConfirmedBadge">0 Active</span>
+                        </div>
+                        <div id="dashConfirmedSignalsGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; margin-top:10px;">
+                            <div class="empty-state" style="grid-column:1/-1;">
+                                <div class="empty-emoji">📡</div>
+                                <div>No confirmed live signals active in this session yet.</div>
                             </div>
                         </div>
                     </div>
 
-                    <div style="text-align:right;">
-                        <div style="font-size:0.68rem; color:var(--text-muted); font-weight:700; letter-spacing:1px;">SCAN TELEMETRY</div>
-                        <div style="font-size:1.05rem; font-weight:900; color:var(--neon-green); margin-top:2px;" id="telemetryCycle">
-                            CONTINUOUS 15s SYNC</div>
-                        <div style="font-size:0.75rem; color:#94a3b8; margin-top:4px; font-weight:600;" id="hologramCoords">LATENCY: 4ms
-                            // 0 SLIPPAGE GATE</div>
-                    </div>
-                </div>
+                    <!-- Side-by-Side: Entry Ready & Preparing Coils -->
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
+                        <!-- Entry Ready Section -->
+                        <div class="card">
+                            <div class="card-header">
+                                <span>🎯 Entry Ready</span>
+                                <span class="badge badge-bull" id="entryBadgeCount">0 Active</span>
+                            </div>
+                            <div id="entryReadyGrid" style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
+                                <div class="empty-state">
+                                    <div class="empty-emoji">⏳</div>
+                                    <div>Waiting for confirmed 5-minute breakout structures...</div>
+                                </div>
+                            </div>
+                        </div>
 
-                <!-- Active Trade Banner (If live position exists) -->
-                <div id="confirmedTradeAlert"
-                    style="display:none; padding:10px 14px; border-radius:6px; background:rgba(0,255,163,0.06); border:1px solid var(--neon-green);">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span
-                            style="font-size:0.75rem; font-weight:bold; color:var(--neon-green); letter-spacing:0.8px;">⚡
-                            CONFIRMED LIVE TRADE EXECUTION</span>
-                        <span id="alertTime" style="font-size:0.65rem; color:var(--text-muted);">ACTIVE</span>
-                    </div>
-                    <div id="alertDetails" style="font-size:0.82rem; font-weight:700; color:#fff; margin-top:4px;">--
-                    </div>
-                </div>
-
-                <!-- SMC & Quant Trade Decision HUD -->
-                <div class="trade-decision-matrix cyber-panel">
-                    <div
-                        style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:1px solid rgba(255,255,255,0.10);">
-                        <div>
-                            <div style="font-size:0.72rem; color:var(--text-muted); letter-spacing:1px; font-weight:700;">INTRADAY TRADE DECISION</div>
-                            <div id="decisionAction"
-                                style="font-size:1.18rem; font-weight:900; color:#fff; margin-top:4px;">NO TRADE SETUP YET</div>
-                        </div>
-                        <div style="text-align:right;">
-                            <div style="font-size:0.72rem; color:var(--text-muted); letter-spacing:1px; font-weight:700;">CONFIRMATION STAGE</div>
-                            <div id="decisionPillTag"
-                                style="font-size:0.92rem; font-weight:900; color:var(--neon-cyan); margin-top:2px;">MONITORING</div>
-                        </div>
-                    </div>
-
-                    <div style="margin-top:10px; font-size:0.86rem; color:#cbd5e1; line-height:1.4;" id="decisionReasonText">
-                        Evaluating order block clearance, liquidity sweep, and 5-min completed candle momentum...
-                    </div>
-
-                    <!-- 4 Telemetry Metrics -->
-                    <div class="metric-tiles-grid">
-                        <div class="m-tile">
-                            <div class="label">Price / VWAP</div>
-                            <div class="val" id="valPrice">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">RSI & RVOL (Multiplier)</div>
-                            <div class="val" id="valRsi" style="color:var(--neon-amber);">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">EMA 9 / 21 Trend</div>
-                            <div class="val" id="valEma" style="color:var(--neon-cyan);">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">Quant Score & Win Prob</div>
-                            <div class="val" id="valQuantScore" style="color:var(--neon-green);">--</div>
-                        </div>
-                    </div>
-
-                    <!-- Additional Structural Targets -->
-                    <div class="metric-tiles-grid" style="margin-top:8px;">
-                        <div class="m-tile">
-                            <div class="label">Demand Zone (Buy Zone)</div>
-                            <div class="val" id="valDemandOb" style="color:var(--neon-green); font-size:0.88rem;">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">Supply Zone (Sell Ceiling)</div>
-                            <div class="val" id="valSupplyOb" style="color:var(--neon-red); font-size:0.88rem;">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">Buy-Side Liquidity (BSL)</div>
-                            <div class="val" id="valBsl" style="color:var(--neon-cyan); font-size:0.88rem;">--</div>
-                        </div>
-                        <div class="m-tile">
-                            <div class="label">Stop Loss & Target Potential</div>
-                            <div class="val" id="valSlTp" style="color:var(--neon-amber); font-size:0.88rem;">--</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Dual Opportunities: PREPARING (Coils) vs ENTRY READY (Actionable Breakouts) -->
-                <div class="opportunities-cockpit">
-                    <!-- PREPARING (All Pre-Breakout Coils) -->
-                    <div class="cyber-panel" style="padding:6px 10px; display:flex; flex-direction:column; min-height:0; overflow:hidden;">
-                        <div
-                            style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
-                            <span
-                                style="font-size:0.75rem; font-weight:800; color:var(--neon-amber); display:flex; align-items:center; gap:5px;">
-                                <span>⚡</span> PREPARING — ALL PRE-BREAKOUT COILS (<span id="prepCountBadge" style="color:#fff;">0</span>)
-                            </span>
-                            <span style="font-size:0.60rem; color:#94a3b8; font-weight:600;">BEFORE THE MOVE</span>
-                        </div>
-                        <div id="rankedPreparingList"
-                            style="display:flex; flex-direction:column; gap:4px; flex:1; min-height:0; overflow-y:auto; padding-right:4px;">
-                            <div style="font-size:0.72rem; color:var(--text-muted); text-align:center; padding:12px 0;">
-                                Continuous tracker polling for pre-breakout accumulation coils...
+                        <!-- Preparing Coils Section -->
+                        <div class="card">
+                            <div class="card-header">
+                                <span>⚡ Preparing Coils</span>
+                                <span class="badge badge-stage" id="prepBadgeCount">0 Coiling</span>
+                            </div>
+                            <div id="preparingGrid" style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
+                                <div class="empty-state">
+                                    <div class="empty-emoji">🔍</div>
+                                    <div>Scanning 219 F&O stocks for tight compression coils...</div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- ENTRY READY (Confirmed Breakouts) -->
-                    <div class="cyber-panel" style="padding:6px 10px; display:flex; flex-direction:column; min-height:0; overflow:hidden;">
-                        <div
-                            style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; flex-shrink:0;">
-                            <span
-                                style="font-size:0.75rem; font-weight:800; color:var(--neon-green); display:flex; align-items:center; gap:5px;">
-                                <span>🎯</span> ENTRY READY — CONFIRMED 5M BREAKOUTS (<span
-                                    id="entryCountBadge" style="color:#fff;">0</span>)
-                            </span>
-                            <span style="font-size:0.60rem; color:var(--neon-green); font-weight:600;">ACTIONABLE BREAKOUT</span>
+                    <!-- Sector Heat Overview -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span>🏭 Trending Sectors (Groww Live)</span>
+                            <span class="badge badge-neutral" id="sectorSyncBadge">Live</span>
                         </div>
-                        <div id="rankedEntryReadyList"
-                            style="display:flex; flex-direction:column; gap:4px; flex:1; min-height:0; overflow-y:auto; padding-right:4px;">
-                            <div style="font-size:0.72rem; color:var(--text-muted); text-align:center; padding:12px 0;">
-                                NO 5M TRADE (Default state: waiting for confirmed structure)
-                            </div>
+                        <div id="sectorHeatGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin-top:10px;">
+                            <div class="skeleton" style="height:80px;"></div>
+                            <div class="skeleton" style="height:80px;"></div>
+                            <div class="skeleton" style="height:80px;"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Official NSE India Institutional FII / DII Order Flow -->
-                <div class="cyber-panel" style="padding:6px 12px; flex-shrink:0;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span
-                            style="font-size:0.74rem; font-weight:800; color:#f8fafc; display:flex; align-items:center; gap:6px;">
-                            <span>🏛️</span> NSE INDIA INSTITUTIONAL ORDER FLOW (FII / DII & LARGE DEALS)
-                        </span>
-                        <span id="nseSyncTime" style="font-size:0.62rem; color:var(--text-muted); font-weight:600;">SYNCED</span>
+                <!-- TAB 2: HISTORICAL SIGNALS & P&L -->
+                <div id="tab-signals" class="tab-content" style="display:none;">
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Historical Total P&L</div>
+                            <div class="metric-value" id="histTotalPnl" style="color:#00D68F;">₹0.00</div>
+                            <div class="metric-sub">Across Closed & Tracked Signals</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Winning Signals</div>
+                            <div class="metric-value" id="histWins" style="color:#00D68F;">0</div>
+                            <div class="metric-sub">Target Hit / Profit</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Losing Signals</div>
+                            <div class="metric-value" id="histLosses" style="color:#FF6B6B;">0</div>
+                            <div class="metric-sub">Stop Loss / Loss</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Historical Win Rate</div>
+                            <div class="metric-value" id="histWinRate" style="color:#48DBFB;">--%</div>
+                            <div class="metric-sub" id="histTotalCount">0 Signals</div>
+                        </div>
                     </div>
-                    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:6px; margin-top:5px;">
-                        <div class="m-tile" style="padding:4px 8px;">
-                            <div class="label" style="font-size:0.58rem;">FII / FPI NET FLOW</div>
-                            <div class="val" id="nseFiiVal" style="color:var(--neon-green); font-size:0.88rem; margin-top:1px;">--</div>
-                        </div>
-                        <div class="m-tile" style="padding:4px 8px;">
-                            <div class="label" style="font-size:0.58rem;">DII NET FLOW</div>
-                            <div class="val" id="nseDiiVal" style="color:var(--neon-red); font-size:0.88rem; margin-top:1px;">--</div>
-                        </div>
-                        <div class="m-tile" style="padding:4px 8px;">
-                            <div class="label" style="font-size:0.58rem;">INSTITUTIONAL MARKET BIAS</div>
-                            <div class="val" id="nseBiasVal" style="color:var(--neon-cyan); font-size:0.88rem; margin-top:1px;">--</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
 
-            <!-- COLUMN 3: BEARISH F&O MOVERS -->
-            <div class="cyber-panel">
-                <div class="panel-title-bar">
-                    <span style="color:var(--neon-red); display:flex; align-items:center; gap:6px;">
-                        <span>▼</span> BEARISH F&O MOVERS
-                    </span>
-                    <span style="color:var(--text-muted); font-size:0.62rem;">PUT / SHORT FLOW</span>
-                </div>
-                <div id="bearishSectors" style="overflow-y:auto; height:calc(100% - 36px); padding:8px 6px;">
-                    <div style="font-size:0.68rem; color:var(--text-muted); text-align:center; padding-top:40px;">
-                        Scanning 219 F&O momentum order books...
+                    <div class="card">
+                        <div class="card-header">
+                            <span>📜 Historical Signals & P&L</span>
+                            <button class="btn-subtle" onclick="loadRecentSignals()">🔄 Refresh</button>
+                        </div>
+                        <div id="recentSignalsTable" style="margin-top:10px; overflow-x:auto;">
+                            <div class="skeleton" style="height:120px;"></div>
+                        </div>
                     </div>
                 </div>
-            </div>
+
+                <!-- TAB 3: PERFORMANCE & LEARNING -->
+                <div id="tab-performance" class="tab-content" style="display:none;">
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Win Rate</div>
+                            <div class="metric-value" id="perfWinRate" style="color:#00D68F;">--%</div>
+                            <div class="metric-sub" id="perfTotalSignals">0 Total Signals</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Profit Factor</div>
+                            <div class="metric-value" id="perfProfitFactor" style="color:#48DBFB;">--</div>
+                            <div class="metric-sub">Gross Win / Loss</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Total P&L</div>
+                            <div class="metric-value" id="perfTotalPnl">₹0.00</div>
+                            <div class="metric-sub" id="perfAvgWinLoss">Avg Win: -- | Loss: --</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Learner Post-Mortems</div>
+                            <div class="metric-value" id="perfPostMortems" style="color:#FECA57;">0</div>
+                            <div class="metric-sub">Adaptive Calibration</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🧠 Strategy Breakdown</span>
+                            <button class="btn-subtle" onclick="loadPerformanceStats()">🔄 Refresh</button>
+                        </div>
+                        <div id="strategyBreakdownContainer" style="margin-top:10px;"></div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <span>🕵️ Missed Moves Audit</span>
+                            <span class="badge badge-warning">Detected</span>
+                        </div>
+                        <div id="missedMovesContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 4: CONTINUOUS LEARNING & STOCK MEMORY -->
+                <div id="tab-learning" class="tab-content" style="display:none;">
+                    <div class="stats-grid" style="margin-bottom:14px;">
+                        <div class="metric-card">
+                            <div class="metric-label">Continuous Learner</div>
+                            <div class="metric-value" id="learnStatusVal" style="color:#00D68F; font-size:0.95rem;">● ACTIVE</div>
+                            <div class="metric-sub">Live 5m & Daily Learning</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Post-Mortems Learned</div>
+                            <div class="metric-value" id="learnPmCount" style="color:#FECA57;">0</div>
+                            <div class="metric-sub">Trade Outcomes Analyzed</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">Active Coils Tracked</div>
+                            <div class="metric-value" id="learnCoilsCount" style="color:#6C5CE7;">0</div>
+                            <div class="metric-sub">Continuous Watch</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-label">FII / DII Net Flow</div>
+                            <div class="metric-value" id="learnFiiDiiVal" style="color:#48DBFB; font-size:0.88rem;">--</div>
+                            <div class="metric-sub">Institutional & Holder Flow</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🧠 What the Bot Learned (Stock Post-Mortems & Return)</span>
+                            <button class="btn-subtle" onclick="loadLearningTab()">🔄 Refresh</button>
+                        </div>
+                        <div id="learnPostMortemsContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                            <div class="skeleton" style="height:80px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🏛️ FII / DII & Promoter / Large Holder Movement</span>
+                            <span class="badge badge-neutral">NSE Live</span>
+                        </div>
+                        <div id="learnLargeDealsContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                            <div class="skeleton" style="height:80px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <span>⚖️ Strategy Weight Calibrations (Live Multipliers)</span>
+                            <span class="badge badge-stage">Adaptive</span>
+                        </div>
+                        <div id="learnCalibrationsContainer" style="margin-top:10px;">
+                            <div class="skeleton" style="height:60px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- RIGHT DETAIL PANEL: SELECTED STOCK DEEP DIVE -->
+            <aside class="card detail-panel" style="min-height:0; overflow-y:auto;">
+                <div style="display:flex; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                    <img id="detailLogo" src="" style="width:44px; height:44px; border-radius:12px; background:#141928; object-fit:contain; border:1px solid rgba(255,255,255,0.12);" onerror="this.onerror=null; this.src=makeMonogramSvg(document.getElementById('detailSymbol').innerText);">
+                    <div style="flex:1; min-width:0;">
+                        <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                            <span id="detailSymbol" style="font-size:1.15rem; font-weight:900; color:#fff;">SELECT STOCK</span>
+                            <span id="detailStagePill" class="stage-pill stage-monitoring">MONITORING</span>
+                        </div>
+                        <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
+                            <span id="detailPrice" style="font-family:'JetBrains Mono', monospace; font-size:1.1rem; font-weight:800; color:#00D68F;">--</span>
+                            <span id="detailVerdict" style="font-size:0.72rem; color:#8B95A5;" class="truncate">Click any stock to inspect</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Score Bar -->
+                <div style="margin:12px 0;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:4px;">
+                        <span style="color:#8B95A5;">Quant Conviction Score</span>
+                        <span id="detailScoreText" style="font-family:'JetBrains Mono', monospace; font-weight:800; color:#48DBFB;">-- / 100</span>
+                    </div>
+                    <div class="score-bar">
+                        <div class="score-bar-fill" id="detailScoreBar" style="width:0%;"></div>
+                    </div>
+                </div>
+
+                <!-- Action Banner -->
+                <div id="detailActionBox" style="padding:10px 12px; border-radius:10px; background:rgba(108,92,231,0.12); border:1px solid rgba(108,92,231,0.3); margin-bottom:12px;">
+                    <div style="font-size:0.7rem; color:#8B95A5; text-transform:uppercase; font-weight:700;">Trade Decision</div>
+                    <div id="detailActionText" style="font-size:0.9rem; font-weight:800; color:#fff; margin-top:2px;">WAIT FOR SETUP</div>
+                    <div id="detailReasoning" style="font-size:0.75rem; color:#cbd5e1; margin-top:4px; line-height:1.4;">Evaluating order blocks, VWAP alignment, and 5m candle confirmation...</div>
+                </div>
+
+                <!-- Key Metrics -->
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+                    <div class="metric-card" style="padding:8px 10px;">
+                        <div class="metric-label">VWAP</div>
+                        <div class="metric-value" id="detailVwap" style="font-size:0.9rem;">--</div>
+                    </div>
+                    <div class="metric-card" style="padding:8px 10px;">
+                        <div class="metric-label">RSI / RVOL</div>
+                        <div class="metric-value" id="detailRsiRvol" style="font-size:0.9rem; color:#FECA57;">--</div>
+                    </div>
+                    <div class="metric-card" style="padding:8px 10px;">
+                        <div class="metric-label">EMA 9 / 21</div>
+                        <div class="metric-value" id="detailEma" style="font-size:0.82rem; color:#48DBFB;">--</div>
+                    </div>
+                    <div class="metric-card" style="padding:8px 10px;">
+                        <div class="metric-label">Win Prob / RR</div>
+                        <div class="metric-value" id="detailWinRr" style="font-size:0.85rem; color:#00D68F;">--</div>
+                    </div>
+                </div>
+
+                <!-- Structural Levels -->
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">Structural Levels</div>
+                    <div class="data-row"><span>Stop Loss (SL)</span><span id="detailSl" style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Target 1 (TP1)</span><span id="detailTp1" style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Target 2 (TP2)</span><span id="detailTp2" style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Demand Zone</span><span id="detailDemand" style="color:#48DBFB; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Supply Zone</span><span id="detailSupply" style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Risk Rating</span><span id="detailRisk">--</span></div>
+                </div>
+
+                <!-- Groww Live Quote & Order Book Depth -->
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:0.72rem; font-weight:700; color:#48DBFB; text-transform:uppercase; margin-bottom:6px;">📊 Groww Live Market Data & Order Book</div>
+                    <div class="data-row"><span>Day High / Low</span><span id="detailDayHL" style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Prev Close / Vol</span><span id="detailPrevVol" style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>52W High / Low</span><span id="detail52W" style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Circuits (L / U)</span><span id="detailCircuits" style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>F&O Lot / Expiry</span><span id="detailContract" style="font-family:'JetBrains Mono', monospace; color:#FECA57;">--</span></div>
+                    <div id="detailOrderBook" style="margin-top:8px; font-family:'JetBrains Mono', monospace; font-size:0.72rem;"></div>
+                </div>
+
+                <!-- Market & News Catalyst -->
+                <div style="margin-bottom:12px;">
+                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">📰 Market & News Catalyst</div>
+                    <div id="detailAiSummary" style="font-size:0.76rem; color:#cbd5e1; background:rgba(255,255,255,0.03); padding:8px 10px; border-radius:8px; line-height:1.4;">No market summary available yet.</div>
+                    <div id="detailNewsHeadline" style="font-size:0.74rem; color:#FECA57; margin-top:6px;"></div>
+                </div>
+
+                <!-- Triggered Strategies -->
+                <div>
+                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">Triggered Strategies</div>
+                    <div id="detailStrategies" style="display:flex; flex-wrap:wrap; gap:4px;"></div>
+                </div>
+            </aside>
         </div>
 
-        <!-- BOTTOM HUD FOOTER -->
-        <footer class="hud-footer-bar cyber-panel">
-            <div id="footerStatusText">SYSTEM ACTIVE // ENGINE: DUAL DECOUPLED BACKGROUND THREADS</div>
-            <div id="rankSyncTime">RANKINGS SYNCED: --</div>
-            <div style="display:flex; gap:12px;">
-                <span>MEMORY OPTIMIZED</span>
-                <span style="color:var(--neon-green);">LIVE FEED CONNECTED</span>
-            </div>
+        <!-- FOOTER -->
+        <footer style="display:flex; justify-content:space-between; align-items:center; padding:6px 14px; font-size:0.72rem; color:#8B95A5; border-top:1px solid rgba(255,255,255,0.06);">
+            <span>GROW Quant Engine // Live F&O Scanner</span>
+            <span id="footerSyncText">Last Sync: --</span>
+            <span style="color:#00D68F;">● Connected</span>
         </footer>
     </div>
 
-    <!-- Web Audio & Core Engine Script -->
+    <!-- Toast Container -->
+    <div id="toastContainer" style="position:fixed; top:70px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:8px;"></div>
+
     <script>
-        // --- 1. Three.js 3D Holographic Wireframe Grid & Floating Particles ---
-        let scene, camera, renderer, particleSystem, wireframeGrid;
-
-        function initThreeHologram() {
-            const canvas = document.getElementById('hologram3DCanvas');
-            scene = new THREE.Scene();
-            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-            camera.position.set(0, 20, 45);
-            camera.lookAt(0, 0, 0);
-
-            renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
-            renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-
-            // Wireframe Matrix Ground Plane
-            const gridHelper = new THREE.GridHelper(120, 40, 0x00f0ff, 0x003344);
-            gridHelper.position.y = -10;
-            scene.add(gridHelper);
-
-            // Floating Cyber Data Particles
-            const particleCount = 450;
-            const geometry = new THREE.BufferGeometry();
-            const positions = new Float32Array(particleCount * 3);
-            for (let i = 0; i < particleCount * 3; i += 3) {
-                positions[i] = (Math.random() - 0.5) * 100;
-                positions[i + 1] = Math.random() * 40 - 10;
-                positions[i + 2] = (Math.random() - 0.5) * 100;
-            }
-            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-            const material = new THREE.PointsMaterial({
-                color: 0x00f0ff,
-                size: 1.2,
-                transparent: true,
-                opacity: 0.65,
-                blending: THREE.AdditiveBlending
-            });
-
-            particleSystem = new THREE.Points(geometry, material);
-            scene.add(particleSystem);
-
-            window.addEventListener('resize', () => {
-                camera.aspect = window.innerWidth / window.innerHeight;
-                camera.updateProjectionMatrix();
-                renderer.setSize(window.innerWidth, window.innerHeight);
-            });
-
-            animateThree();
-        }
-
-        function animateThree() {
-            requestAnimationFrame(animateThree);
-            if (particleSystem) {
-                particleSystem.rotation.y += 0.0008;
-            }
-            renderer.render(scene, camera);
-        }
-
-        // --- 2. Synthesized Web Audio Notification System ---
-        let audioCtx = null;
+        // --- State ---
+        let currentStockSymbol = null;
+        let sidebarFilter = 'all';
+        let bullMovers = [];
+        let bearMovers = [];
+        let stockLogosCache = {};
+        let scanCountdown = 300;
         let isAudioMuted = false;
+        let audioCtx = null;
+        let userLastInteractionTime = 0;
+        let autoCycleIndex = 0;
+        let activeScanAbortController = null;
+        let notifiedSetups = new Set();
 
+        function makeMonogramSvg(sym) {
+            const clean = (sym || 'ST').replace('.NS', '').substring(0, 2).toUpperCase();
+            return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'><rect width='44' height='44' rx='12' fill='%23141928' stroke='%236C5CE7' stroke-width='2'/><text x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='16' fill='%2348DBFB'>${clean}</text></svg>`;
+        }
+
+        function getStockLogoUrl(sym) {
+            const clean = (sym || '').replace('.NS', '').toUpperCase();
+            return stockLogosCache[clean] || makeMonogramSvg(clean);
+        }
+
+        function formatPrice(val) {
+            if (val === null || val === undefined || isNaN(val)) return '--';
+            return '₹' + Number(val).toFixed(2);
+        }
+
+        function formatPct(val) {
+            if (val === null || val === undefined || isNaN(val)) return '--%';
+            const num = Number(val);
+            return (num >= 0 ? '+' : '') + num.toFixed(2) + '%';
+        }
+
+        function formatDateTime(str) {
+            if (!str) return '--';
+            try {
+                const d = new Date(str);
+                if (isNaN(d.getTime())) return str;
+                return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+            } catch (e) { return str; }
+        }
+
+        // --- Audio ---
         function initAudioContext() {
             if (!audioCtx) {
-                const AudioContext = window.AudioContext || window.webkitAudioContext;
-                if (AudioContext) {
-                    audioCtx = new AudioContext();
-                }
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) audioCtx = new AC();
             }
-            if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
-            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
         }
 
         function toggleAudioMute() {
             initAudioContext();
             isAudioMuted = !isAudioMuted;
             const btn = document.getElementById('audioToggleBtn');
-            if (btn) {
-                btn.innerText = isAudioMuted ? '🔇 AUDIO: MUTED' : '🔊 AUDIO: ON';
-                btn.style.borderColor = isAudioMuted ? '#64748b' : 'var(--neon-green)';
-                btn.style.color = isAudioMuted ? '#64748b' : 'var(--neon-green)';
-            }
+            btn.innerText = isAudioMuted ? '🔇 Muted' : '🔊 Sound ON';
         }
 
-        function playPreparingAlertSound(symbol, score, isBull) {
+        function playChime(isBull = true) {
             if (isAudioMuted) return;
             initAudioContext();
             if (!audioCtx) return;
-
             try {
                 const now = audioCtx.currentTime;
-                const osc1 = audioCtx.createOscillator();
-                const osc2 = audioCtx.createOscillator();
+                const osc = audioCtx.createOscillator();
                 const gain = audioCtx.createGain();
-
-                osc1.type = 'sine';
-                osc2.type = 'triangle';
-
-                const baseFreq = isBull ? 587.33 : 440.0; // D5 vs A4
-                osc1.frequency.setValueAtTime(baseFreq, now);
-                osc1.frequency.exponentialRampToValueAtTime(baseFreq * 1.5, now + 0.12);
-                osc1.frequency.exponentialRampToValueAtTime(baseFreq * 2.0, now + 0.28);
-
-                osc2.frequency.setValueAtTime(baseFreq * 0.5, now);
-                osc2.frequency.linearRampToValueAtTime(baseFreq * 0.75, now + 0.28);
-
-                gain.gain.setValueAtTime(0.001, now);
-                gain.gain.linearRampToValueAtTime(0.25, now + 0.04);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
-
-                osc1.connect(gain);
-                osc2.connect(gain);
+                osc.type = 'sine';
+                const freq = isBull ? 587.33 : 440;
+                osc.frequency.setValueAtTime(freq, now);
+                osc.frequency.exponentialRampToValueAtTime(freq * 1.5, now + 0.15);
+                gain.gain.setValueAtTime(0.01, now);
+                gain.gain.linearRampToValueAtTime(0.18, now + 0.03);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                osc.connect(gain);
                 gain.connect(audioCtx.destination);
-
-                osc1.start(now);
-                osc2.start(now);
-                osc1.stop(now + 0.70);
-                osc2.stop(now + 0.70);
-            } catch (e) { }
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } catch (e) {}
         }
 
         function testChimeSound() {
-            initAudioContext();
-            playPreparingAlertSound('TEST_STK', 85, true);
+            playChime(true);
+            showToast('🔔 Audio check! Sound alerts are active.', 'info');
         }
 
-        // --- 3. Live Data State & API Integration Handlers ---
-        let currentStockSymbol = null;
-        let sectorCountdown = 300;
-        let activeConfirmedTrades = {};
-        let sessionTrackedOutcomes = {}; // Persistent map of today's triggered, active, and completed (TP/SL) trades
-        let persistentPreparingMap = {}; // Persistent map of today's PREPARING coils so they are never forgotten
-        let notifiedPreparingStocksSet = new Set();
-        let notifiedTradesSet = new Set();
-        let userLastInteractionTime = 0;
-        let autoCycleIndex = 0;
-        let universePool = [];
-
-        // Generate instant crisp circular SVG monogram fallback
-        function makeMonogramSvg(symbolName) {
-            const clean = (symbolName || 'STK').replace('.NS', '').substring(0, 2).toUpperCase();
-            return `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><rect width='48' height='48' rx='24' fill='%230f172a' stroke='%2300f0ff' stroke-width='2'/><text x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-weight='900' font-size='18' fill='%2300f0ff'>${clean}</text></svg>`;
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const el = document.createElement('div');
+            el.className = `toast-notification toast-${type}`;
+            el.innerText = msg;
+            container.appendChild(el);
+            setTimeout(() => { el.remove(); }, 4500);
         }
 
-        // Restore any stored trades and preparing stocks from localStorage (with strict daily session date validation in Asia/Kolkata)
-        function getISTDateString() {
-            try {
-                // Formats to YYYY-MM-DD explicitly in Asia/Kolkata timezone
-                const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
-                const y = parts.find(p => p.type === 'year').value;
-                const m = parts.find(p => p.type === 'month').value;
-                const d = parts.find(p => p.type === 'day').value;
-                return `${y}-${m}-${d}`;
-            } catch (e) {
-                // Fallback using UTC offset calculation for IST (+05:30)
-                const now = new Date();
-                const istOffsetMs = 5.5 * 60 * 60 * 1000;
-                const istDate = new Date(now.getTime() + istOffsetMs);
-                return istDate.toISOString().slice(0, 10);
-            }
-        }
-        const currentSessionDate = getISTDateString();
-        try {
-            const savedDate = localStorage.getItem('lastSessionDate');
-            if (savedDate !== currentSessionDate) {
-                // New day: clear previous day's localStorage so old trades never appear in today's banner
-                localStorage.removeItem('activeConfirmedTrades');
-                localStorage.removeItem('sessionTrackedOutcomes');
-                localStorage.removeItem('persistentPreparingMap');
-                localStorage.setItem('lastSessionDate', currentSessionDate);
-                activeConfirmedTrades = {};
-                sessionTrackedOutcomes = {};
-                persistentPreparingMap = {};
-            } else {
-                const saved = localStorage.getItem('activeConfirmedTrades');
-                if (saved) activeConfirmedTrades = JSON.parse(saved);
-                const savedOutcomes = localStorage.getItem('sessionTrackedOutcomes');
-                if (savedOutcomes) sessionTrackedOutcomes = JSON.parse(savedOutcomes);
-                const savedPrep = localStorage.getItem('persistentPreparingMap');
-                if (savedPrep) persistentPreparingMap = JSON.parse(savedPrep);
-            }
-        } catch (e) { }
+        // --- Tabs ---
+        function switchTab(tabName, btn) {
+            document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            const target = document.getElementById(`tab-${tabName}`);
+            if (target) target.style.display = 'block';
+            if (btn) btn.classList.add('active');
 
-        async function init() {
-            initThreeHologram();
-            initAudioContext();
-
-            // Enable audio automatically on first user click anywhere
-            document.body.addEventListener('click', initAudioContext, { once: true });
-
-            await loadStockLogos();
-            await loadStatus();
-            await loadDynamicTopSectors();
-            await loadRankedOpportunities();
-            await loadTrackerAndLearningDiagnostics();
-            await syncActiveTradeBanner();
-
-            // Timers & intervals
-            setInterval(() => {
-                sectorCountdown--;
-                if (sectorCountdown <= 0) {
-                    sectorCountdown = 300;
-                    loadDynamicTopSectors();
-                }
-                const m = Math.floor(sectorCountdown / 60).toString().padStart(2, '0');
-                const s = (sectorCountdown % 60).toString().padStart(2, '0');
-                document.getElementById('timerBadge').innerText = `NEXT SCAN: ${m}:${s}`;
-            }, 1000);
-
-            // Fast continuous polling loops
-            setInterval(loadRankedOpportunities, 12000);
-            setInterval(loadTrackerAndLearningDiagnostics, 10000);
-            setInterval(syncActiveTradeBanner, 10000);
-            setInterval(cycleScanTarget, 5000);
-            setInterval(() => loadNSEInstitutionalData(), 30000);
+            if (tabName === 'signals') { loadRecentSignals(); }
+            if (tabName === 'performance') { loadPerformanceStats(); loadMissedMoves(); }
+            if (tabName === 'learning') { loadLearningTab(); }
         }
 
+        function filterSidebar(mode, btn) {
+            sidebarFilter = mode;
+            document.querySelectorAll('#filterAllBtn, #filterBullBtn, #filterBearBtn').forEach(b => b.classList.remove('active'));
+            if (btn) btn.classList.add('active');
+            renderSidebarLists();
+        }
+
+        // --- API Loaders ---
         async function loadStatus() {
             try {
                 const res = await fetch('/api/status');
                 const d = await res.json();
-                if (d.market_status) {
-                    const mb = document.getElementById('mktBadge');
-                    mb.innerText = d.market_status;
-                    mb.style.color = d.is_market_open ? 'var(--neon-green)' : 'var(--neon-amber)';
-                    mb.style.borderColor = mb.style.color;
-                }
-            } catch (e) { }
-        }
+                const pill = document.getElementById('mktStatusPill');
+                const txt = document.getElementById('mktStatusText');
+                const dot = document.getElementById('mktLiveDot');
+                const dashMkt = document.getElementById('dashMktStatus');
 
-        async function loadDynamicTopSectors() {
-            try {
-                const res = await fetch('/api/fno/momentum-watchlists');
-                const data = await res.json();
-                if (data.success) {
-                    const bullList = data.bullish || data.bullish_watchlist || [];
-                    const bearList = data.bearish || data.bearish_watchlist || [];
-                    renderMoversList(bullList, 'bullishSectors', true);
-                    renderMoversList(bearList, 'bearishSectors', false);
-                }
-            } catch (e) { }
-        }
+                txt.innerText = d.is_market_open ? 'MARKET OPEN' : 'MARKET CLOSED';
+                pill.className = d.is_market_open ? 'badge badge-bull' : 'badge badge-warning';
+                dot.style.background = d.is_market_open ? '#00D68F' : '#FECA57';
+                dashMkt.innerText = d.market_status || (d.is_market_open ? 'LIVE' : 'CLOSED');
+                dashMkt.style.color = d.is_market_open ? '#00D68F' : '#FECA57';
 
-        let stockLogosCache = {};
+                document.getElementById('fnoCountPill').innerText = `${d.fno_count || 219} F&O`;
+                document.getElementById('dashSessionDate').innerText = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+            } catch (e) {}
+        }
 
         async function loadStockLogos() {
             try {
                 const res = await fetch('/api/stock-logos');
                 const d = await res.json();
-                if (d.success && d.logos) {
-                    stockLogosCache = d.logos;
+                if (d.success && d.logos) stockLogosCache = d.logos;
+            } catch (e) {}
+        }
+
+        async function loadMovers() {
+            try {
+                const res = await fetch('/api/fno/momentum-watchlists');
+                const d = await res.json();
+                if (d.success) {
+                    bullMovers = (d.bullish || d.bullish_watchlist || []).map(x => ({ ...x, _dir: 'BULL' }));
+                    bearMovers = (d.bearish || d.bearish_watchlist || []).map(x => ({ ...x, _dir: 'BEAR' }));
+                    renderSidebarLists();
+                    if (!currentStockSymbol && (bullMovers.length > 0 || bearMovers.length > 0)) {
+                        selectStock((bullMovers[0] || bearMovers[0]).symbol, true);
+                    }
                 }
-            } catch (e) { }
+            } catch (e) {}
         }
 
-        function getStockLogoUrl(cleanSym) {
-            const sym = (cleanSym || '').toUpperCase();
-            if (stockLogosCache[sym]) {
-                return stockLogosCache[sym];
+        function renderSidebarLists() {
+            const container = document.getElementById('sidebarStockList');
+            const query = (document.getElementById('stockSearchInput').value || '').trim().toUpperCase();
+            let list = [];
+            if (sidebarFilter === 'all') list = [...bullMovers.slice(0, 15), ...bearMovers.slice(0, 15)];
+            else if (sidebarFilter === 'bull') list = bullMovers.slice(0, 25);
+            else list = bearMovers.slice(0, 25);
+
+            if (query) {
+                list = [...bullMovers, ...bearMovers].filter(s => s.symbol.toUpperCase().includes(query));
             }
-            return makeMonogramSvg(sym);
-        }
 
-        function renderMoversList(stocks, containerId, isBull) {
-            const container = document.getElementById(containerId);
-            if (!container) return;
-            if (stocks.length === 0) {
-                container.innerHTML = '<div style="font-size:0.68rem; color:var(--text-muted); text-align:center; padding-top:30px;">Scanning sector order books...</div>';
+            if (list.length === 0) {
+                container.innerHTML = `<div class="empty-state"><div class="empty-emoji">🔍</div><div>No matching F&O stocks</div></div>`;
                 return;
             }
 
-            let html = '';
-            stocks.slice(0, 20).forEach((stk, idx) => {
-                const sym = stk.symbol;
-                const cleanSym = sym.replace('.NS', '');
-                const chg = Number(stk.change || stk.change_pct || 0).toFixed(1);
-                const vel = stk.velocity || '1.0x';
-                const col = isBull ? 'var(--neon-green)' : 'var(--neon-red)';
-                const sign = Number(chg) >= 0 ? '+' : '';
-                const isSelected = cleanSym === (currentStockSymbol || '').replace('.NS', '');
-                const isPrep = stk.is_preparing;
-                const scoreBadge = stk.score ? `<span style="font-size:0.55rem; background:rgba(255,170,0,0.15); color:var(--neon-amber); padding:1px 4px; border-radius:2px; font-weight:800;">COIL ${stk.score}</span>` : '';
-                const logoUrl = getStockLogoUrl(cleanSym);
-                const logoHtml = logoUrl ? `<img src="${logoUrl}" style="width:20px; height:20px; border-radius:50%; object-fit:contain; background:#1e293b;" onerror="this.style.display='none';">` : '';
+            container.innerHTML = list.map(s => {
+                const clean = s.symbol.replace('.NS', '');
+                const isBull = s._dir === 'BULL';
+                const isSelected = currentStockSymbol && currentStockSymbol.replace('.NS', '') === clean;
+                const chg = Number(s.change || s.change_pct || 0);
+                const compBadges = [
+                    s.is_bb_squeeze ? '<span class="badge badge-stage" style="font-size:0.6rem;">BB</span>' : '',
+                    s.is_nr4 ? '<span class="badge badge-warning" style="font-size:0.6rem;">NR4</span>' : '',
+                    s.is_nr7 ? '<span class="badge badge-bull" style="font-size:0.6rem;">NR7</span>' : ''
+                ].filter(Boolean).join('');
 
-                // Add to auto-cycle universe pool if not already present
-                if (!universePool.includes(sym)) {
-                    universePool.push(sym);
-                }
-
-                const cardPrice = stk.price ? stk.price : '';
-                const cardScore = stk.score ? stk.score : '';
-                html += `
-                <div class="stock-mover-card ${isSelected ? 'active-selected' : ''}" data-symbol="${sym}" data-price="${cardPrice}" data-score="${cardScore}" onclick="userSelectStock('${sym}', this)" style="${isPrep ? 'border-left: 4px solid var(--neon-amber);' : ''}">
+                return `
+                <div class="stock-card ${isBull ? 'bullish' : 'bearish'} ${isSelected ? 'active' : ''}" onclick="userSelectStock('${s.symbol}')" style="padding:10px 12px; display:flex; flex-direction:column; gap:6px;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <span style="font-weight:900; font-size:0.86rem; color:#fff; display:flex; align-items:center; gap:8px;">
-                            ${logoHtml}
-                            #${idx + 1} ${cleanSym}
-                            ${scoreBadge}
-                        </span>
-                        <span style="font-size:0.84rem; font-weight:900; color:${col};">${sign}${chg}%</span>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <img src="${getStockLogoUrl(clean)}" style="width:26px; height:26px; border-radius:7px; object-fit:contain; background:#141928;" onerror="this.onerror=null; this.src=makeMonogramSvg('${clean}');">
+                            <span style="font-weight:900; font-size:0.95rem; color:#fff; letter-spacing:0.3px;">${clean}</span>
+                            ${s.is_preparing ? '<span class="badge badge-stage" style="font-size:0.62rem;">COIL</span>' : ''}
+                            ${compBadges}
+                        </div>
+                        <span style="font-family:'JetBrains Mono', monospace; font-weight:900; font-size:0.92rem; color:${chg >= 0 ? '#00D68F' : '#FF6B6B'};">${formatPct(chg)}</span>
                     </div>
-                    <div style="font-size:0.68rem; color:var(--text-muted); margin-top:4px; display:flex; justify-content:space-between; font-weight:600;">
-                        <span>${isPrep ? '⚡ PRE-BREAKOUT' : 'Mom Vol: ' + vel}</span>
-                        <span style="color:${isBull ? 'var(--neon-cyan)' : 'var(--neon-amber)'}; font-weight:700;">${isBull ? 'CALL / BULL' : 'PUT / BEAR'}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px; font-size:0.8rem;">
+                        <span style="font-family:'JetBrains Mono', monospace; font-weight:700; color:#E8E8E8;">${s.price ? formatPrice(s.price) : '--'}</span>
+                        <span style="color:#48DBFB; font-weight:800;">Score: ${s.score || '--'}</span>
                     </div>
                 </div>`;
-            });
-            container.innerHTML = html;
-
-            // Auto-select first stock if none selected
-            if (!currentStockSymbol && stocks.length > 0) {
-                selectStock(stocks[0].symbol, false);
-            }
+            }).join('');
         }
 
-        // When user manually clicks a card: freeze auto-cycle for 30s so user can inspect without interruption
-        function userSelectStock(symbol, el = null) {
+        function userSelectStock(symbol) {
             userLastInteractionTime = Date.now();
-            let hintPrice = null;
-            let hintScore = null;
-            if (el) {
-                hintPrice = el.getAttribute('data-price');
-                hintScore = el.getAttribute('data-score');
-            } else {
-                const card = document.querySelector(`.stock-mover-card[data-symbol="${symbol}"]`);
-                if (card) {
-                    hintPrice = card.getAttribute('data-price');
-                    hintScore = card.getAttribute('data-score');
-                }
-            }
-            selectStock(symbol, false, hintPrice, hintScore);
+            selectStock(symbol, false);
         }
 
-        let activeScanAbortController = null;
-
-        async function selectStock(symbol, isAuto = false, hintPrice = null, hintScore = null) {
+        async function selectStock(symbol, isAuto = false) {
             currentStockSymbol = symbol;
-            const cleanSym = symbol.replace('.NS', '');
-            
-            // 1. INSTANT ZERO-LATENCY HEADER UPDATE (Name, Logo, & Price change immediately on click)
-            document.getElementById('radarTargetSymbol').innerText = cleanSym;
-            document.getElementById('radarStockTitle').innerText = cleanSym;
+            const clean = symbol.replace('.NS', '');
+            document.getElementById('detailSymbol').innerText = clean;
+            document.getElementById('detailLogo').src = getStockLogoUrl(clean);
+            renderSidebarLists();
 
-            const iconEl = document.getElementById('radarStockIcon');
-            if (iconEl) {
-                const logo = getStockLogoUrl(cleanSym);
-                iconEl.onerror = null;
-                iconEl.src = logo;
-            }
-
-            if (hintPrice) {
-                const livePriceEl = document.getElementById('radarStockLivePrice');
-                if (livePriceEl) livePriceEl.innerText = `₹${Number(hintPrice).toFixed(2)}`;
-                const valP = document.getElementById('valPrice');
-                if (valP) valP.innerText = `₹${Number(hintPrice).toFixed(2)} (Fetching...)`;
-            }
-            if (hintScore) {
-                const scoreEl = document.getElementById('radarStockScore');
-                if (scoreEl) scoreEl.innerText = `SCORE ${hintScore}/100`;
-            }
-
-            // Highlight corresponding active card on sidebar immediately
-            document.querySelectorAll('.stock-mover-card').forEach(card => {
-                const cardSym = card.getAttribute('data-symbol') || '';
-                if (cardSym === symbol || cardSym.includes(cleanSym) || card.innerText.includes(cleanSym)) {
-                    card.classList.add('active-selected');
-                } else {
-                    card.classList.remove('active-selected');
-                }
-            });
-
-            // Cancel any in-flight previous SMC request so quick clicks never get overwritten by stale responses
-            if (activeScanAbortController) {
-                activeScanAbortController.abort();
-            }
+            if (activeScanAbortController) activeScanAbortController.abort();
             activeScanAbortController = new AbortController();
 
             try {
-                // Ensure ticker is properly passed to SMC scan
-                const querySym = symbol.includes('.') ? symbol : `${symbol}.NS`;
-                const res = await fetch(`/api/market/smc-scan?symbol=${encodeURIComponent(querySym)}`, {
-                    signal: activeScanAbortController.signal
-                });
-                const data = await res.json();
-                if (data.success && data.smc) {
-                    // Only render if the user hasn't switched to another stock in the meantime
-                    if (currentStockSymbol === symbol) {
-                        renderRadarData(symbol, data.smc);
-                    }
+                const querySym = symbol.includes('.') || symbol.startsWith('^') ? symbol : `${symbol}.NS`;
+                const [smcRes, liveRes] = await Promise.all([
+                    fetch(`/api/market/smc-scan?symbol=${encodeURIComponent(querySym)}`, { signal: activeScanAbortController.signal }).then(r => r.json()).catch(() => ({})),
+                    fetch(`/api/groww/stock-live-details?symbol=${encodeURIComponent(clean)}`, { signal: activeScanAbortController.signal }).then(r => r.json()).catch(() => ({}))
+                ]);
+                if (smcRes.success && smcRes.smc && currentStockSymbol === symbol) {
+                    renderDetailPanel(smcRes.smc);
+                }
+                if (liveRes.success && currentStockSymbol === symbol) {
+                    renderGrowwLiveDetails(liveRes);
                 }
             } catch (e) {
-                if (e.name !== 'AbortError') {
-                    console.error("SMC Scan error:", e);
-                }
+                if (e.name !== 'AbortError') console.error(e);
             }
-
-            loadNSEInstitutionalData(symbol);
         }
 
-        function renderRadarData(symbol, smc) {
-            const priceVal = smc.current_price ? `₹${Number(smc.current_price).toFixed(2)}` : '--';
-            const scoreVal = smc.composite_score !== undefined ? smc.composite_score : '--';
+        function renderGrowwLiveDetails(data) {
+            const q = data.quote || {};
+            const c = data.contract || {};
+            const ohlc = q.ohlc || {};
+            const dayH = ohlc.high || q.day_high || q.high;
+            const dayL = ohlc.low || q.day_low || q.low;
+            const prevC = ohlc.close || q.prev_close || q.previous_close;
+            const vol = q.volume || q.total_traded_volume;
 
-            const livePriceEl = document.getElementById('radarStockLivePrice');
-            if (livePriceEl) livePriceEl.innerText = priceVal;
-            const scoreEl = document.getElementById('radarStockScore');
-            if (scoreEl) scoreEl.innerText = `SCORE ${scoreVal}/100`;
+            document.getElementById('detailDayHL').innerText = (dayH && dayL) ? `${formatPrice(dayH)} / ${formatPrice(dayL)}` : '--';
+            document.getElementById('detailPrevVol').innerText = `${formatPrice(prevC)} / ${vol ? Number(vol).toLocaleString('en-IN') : '--'}`;
+            document.getElementById('detail52W').innerText = (q.week_52_high && q.week_52_low) ? `${formatPrice(q.week_52_high)} / ${formatPrice(q.week_52_low)}` : '--';
+            document.getElementById('detailCircuits').innerText = (q.lower_circuit_limit && q.upper_circuit_limit) ? `${formatPrice(q.lower_circuit_limit)} / ${formatPrice(q.upper_circuit_limit)}` : '--';
+            document.getElementById('detailContract').innerText = c.lot_size ? `Lot: ${c.lot_size} (${c.expiry || 'Active'})` : 'Equity / N/A';
 
-            document.getElementById('valPrice').innerText = `₹${smc.current_price || '--'} (VWAP: ₹${smc.vwap || '--'})`;
-            document.getElementById('valRsi').innerText = `RSI: ${smc.rsi || '--'} | VOL: ${smc.vol_multiplier || 1.0}x`;
-            document.getElementById('valEma').innerText = `EMA9: ₹${smc.ema9 || '--'} | EMA21: ₹${smc.ema21 || '--'}`;
+            const depth = q.depth || {};
+            const buys = depth.buy || [];
+            const sells = depth.sell || [];
+            const obEl = document.getElementById('detailOrderBook');
+            if (buys.length === 0 && sells.length === 0) {
+                obEl.innerHTML = '<div style="color:#8B95A5; font-size:0.7rem;">Order book depth unavailable (Market Closed)</div>';
+                return;
+            }
+            let rows = `<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; background:rgba(255,255,255,0.03); padding:6px 8px; border-radius:8px;">
+                <div style="color:#00D68F; font-weight:700;">BID (Qty @ Price)</div>
+                <div style="color:#FF6B6B; font-weight:700; text-align:right;">ASK (Price @ Qty)</div>`;
+            for (let i = 0; i < Math.min(5, Math.max(buys.length, sells.length)); i++) {
+                const b = buys[i] || {};
+                const s = sells[i] || {};
+                rows += `<div style="color:#00D68F;">${b.quantity || '-'} @ ${b.price || '-'}</div>
+                         <div style="color:#FF6B6B; text-align:right;">${s.price || '-'} @ ${s.quantity || '-'}</div>`;
+            }
+            rows += '</div>';
+            obEl.innerHTML = rows;
+        }
 
-            const score = smc.composite_score || 0;
-            const prob = smc.probability_pct || 50;
-            document.getElementById('valQuantScore').innerText = `${score}/100 (${prob}% WIN)`;
-
-            document.getElementById('valDemandOb').innerText = smc.nearest_demand_ob ? `₹${smc.nearest_demand_ob.bottom} - ₹${smc.nearest_demand_ob.top}` : 'None Active';
-            document.getElementById('valSupplyOb').innerText = smc.nearest_supply_ob ? `₹${smc.nearest_supply_ob.bottom} - ₹${smc.nearest_supply_ob.top}` : 'None Active';
-            document.getElementById('valBsl').innerText = smc.bsl ? `₹${smc.bsl.price} (+${smc.bsl.distance_pct}%)` : 'Clear Room';
-            document.getElementById('valSlTp').innerText = (smc.suggested_sl && smc.suggested_tp1) ? `SL: ₹${smc.suggested_sl} | TP1: ₹${smc.suggested_tp1}` : 'AWAITING TRIGGER';
+        function renderDetailPanel(smc) {
+            document.getElementById('detailPrice').innerText = formatPrice(smc.current_price);
+            document.getElementById('detailVerdict').innerText = smc.verdict || '--';
 
             const stage = smc.pre_momentum_stage || 'MONITORING';
-            const pill = document.getElementById('decisionPillTag');
+            const pill = document.getElementById('detailStagePill');
             pill.innerText = stage;
-            pill.style.color = stage === 'CONFIRMED' ? 'var(--neon-green)' : (stage === 'IGNITION' ? 'var(--neon-cyan)' : (stage === 'PREPARING' ? 'var(--neon-amber)' : '#94a3b8'));
+            pill.className = `stage-pill stage-${stage.toLowerCase()}`;
 
-            const act = document.getElementById('decisionAction');
-            act.innerText = smc.action || 'WAIT FOR CONFIRMED SETUP';
-            act.style.color = smc.action && smc.action.includes('BUY') ? 'var(--neon-green)' : (smc.action && smc.action.includes('SELL') ? 'var(--neon-red)' : '#94a3b8');
+            const score = smc.composite_score || 0;
+            document.getElementById('detailScoreText').innerText = `${score} / 100`;
+            document.getElementById('detailScoreBar').style.width = `${Math.min(100, Math.max(0, score))}%`;
 
-            document.getElementById('decisionReasonText').innerText = smc.reasoning || 'Monitoring completed 5m candle confirmation...';
+            document.getElementById('detailActionText').innerText = smc.action || 'WAIT FOR SETUP';
+            document.getElementById('detailReasoning').innerText = smc.reasoning || '--';
+
+            document.getElementById('detailVwap').innerText = formatPrice(smc.vwap);
+            document.getElementById('detailRsiRvol').innerText = `${smc.rsi || '--'} / ${smc.vol_multiplier || 1}x`;
+            document.getElementById('detailEma').innerText = `${smc.ema9 || '--'} / ${smc.ema21 || '--'}`;
+            document.getElementById('detailWinRr').innerText = `${smc.probability_pct || '--'}% | 1:${smc.risk_reward_ratio || '--'}`;
+
+            document.getElementById('detailSl').innerText = formatPrice(smc.suggested_sl);
+            document.getElementById('detailTp1').innerText = formatPrice(smc.suggested_tp1);
+            document.getElementById('detailTp2').innerText = formatPrice(smc.suggested_tp2);
+            document.getElementById('detailDemand').innerText = smc.nearest_demand_ob ? `${smc.nearest_demand_ob.bottom} - ${smc.nearest_demand_ob.top}` : 'None';
+            document.getElementById('detailSupply').innerText = smc.nearest_supply_ob ? `${smc.nearest_supply_ob.bottom} - ${smc.nearest_supply_ob.top}` : 'None';
+            document.getElementById('detailRisk').innerText = smc.risk_rating || 'MODERATE';
+
+            document.getElementById('detailAiSummary').innerText = smc.ai_summary || 'Monitoring price action & institutional order flow.';
+            document.getElementById('detailNewsHeadline').innerText = smc.news_headline ? `📰 ${smc.news_headline}` : '';
+
+            const strats = smc.triggered_strategies || [];
+            document.getElementById('detailStrategies').innerHTML = strats.length > 0
+                ? strats.map(st => `<span class="badge badge-neutral" style="font-size:0.68rem;">${st}</span>`).join('')
+                : '<span style="font-size:0.72rem; color:#8B95A5;">None triggered yet</span>';
         }
 
         async function loadRankedOpportunities() {
             try {
                 const res = await fetch('/api/opportunities/ranked');
-                const data = await res.json();
-                if (data.success && data.ranked) {
-                    renderRankedOpportunitiesUI(data.ranked);
-                    document.getElementById('rankSyncTime').innerText = 'SYNCED ' + new Date().toLocaleTimeString();
+                const d = await res.json();
+                if (!d.success || !d.ranked) return;
+                const r = d.ranked;
+                const entry = r.entry_ready || [];
+                const prep = r.preparing || [];
 
-                    const topAll = [
-                        ...(data.ranked.entry_ready || []),
-                        ...(data.ranked.ignition || []),
-                        ...(data.ranked.top_bullish || []),
-                        ...(data.ranked.top_bearish || [])
-                    ];
-                    for (const cand of topAll) {
-                        if (!cand || !cand.symbol || !cand.is_actionable) continue;
-                        if (!activeConfirmedTrades[cand.symbol]) {
-                            fetch(`/api/market/smc-scan?symbol=${encodeURIComponent(cand.symbol)}`)
-                                .then(r => r.json())
-                                .then(d => {
-                                    if (d && d.success && d.smc) {
-                                        const smc = d.smc;
-                                        if (smc.action && (smc.action.includes('BUY') || smc.action.includes('SELL'))) {
-                                            addOrUpdateConfirmedTrade(cand.symbol, smc);
-                                        }
-                                    }
-                                }).catch(() => { });
+                document.getElementById('dashEntryCount').innerText = entry.length;
+                document.getElementById('entryBadgeCount').innerText = `${entry.length} Active`;
+                document.getElementById('dashPrepCount').innerText = prep.length;
+                document.getElementById('prepBadgeCount').innerText = `${prep.length} Coiling`;
+                document.getElementById('footerSyncText').innerText = `Last Sync: ${new Date().toLocaleTimeString('en-IN')}`;
+
+                const entryGrid = document.getElementById('entryReadyGrid');
+                if (entry.length === 0) {
+                    entryGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-emoji">⏳</div><div>No confirmed 5-minute breakouts right now.</div></div>`;
+                } else {
+                    entryGrid.innerHTML = entry.map(c => {
+                        const clean = c.symbol.replace('.NS', '');
+                        const isBull = (c.direction || '').toUpperCase() === 'BULLISH';
+                        if (!notifiedSetups.has(c.symbol)) {
+                            notifiedSetups.add(c.symbol);
+                            playChime(isBull);
+                            showToast(`🎯 ${clean} ${isBull ? 'BUY' : 'SELL'} Breakout!`, isBull ? 'bull' : 'bear');
                         }
-                    }
+                        return `
+                        <div class="signal-card" onclick="userSelectStock('${c.symbol}')" style="cursor:pointer;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-weight:900; font-size:0.95rem;">${clean}</span>
+                                <span class="badge ${isBull ? 'badge-bull' : 'badge-bear'}">${isBull ? 'BUY CALL' : 'SELL PUT'}</span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; margin-top:8px; font-size:0.78rem;">
+                                <span>Price: <b>${formatPrice(c.current_price)}</b></span>
+                                <span style="color:#48DBFB;">Score: <b>${c.conviction_score || '--'}/100</b></span>
+                            </div>
+                            <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.72rem; color:#8B95A5;">
+                                <span>SL: <b style="color:#FF6B6B;">${formatPrice(c.suggested_sl)}</b></span>
+                                <span>TP1: <b style="color:#00D68F;">${formatPrice(c.suggested_tp1)}</b></span>
+                                <span>RR: <b>1:${c.risk_reward_ratio || '1.5'}</b></span>
+                            </div>
+                        </div>`;
+                    }).join('');
                 }
-            } catch (e) { }
+
+                const prepGrid = document.getElementById('preparingGrid');
+                if (prep.length === 0) {
+                    prepGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-emoji">🔍</div><div>No pre-breakout coils detected yet.</div></div>`;
+                } else {
+                    prepGrid.innerHTML = prep.slice(0, 6).map(c => {
+                        const clean = c.symbol.replace('.NS', '');
+                        const isBull = (c.direction || '').toUpperCase() === 'BULLISH';
+                        return `
+                        <div class="stock-card ${isBull ? 'bullish' : 'bearish'}" onclick="userSelectStock('${c.symbol}')">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span style="font-weight:800;">${clean}</span>
+                                <span class="badge badge-stage">Score ${c.conviction_score || 70}</span>
+                            </div>
+                            <div style="font-size:0.74rem; color:#8B95A5; margin-top:6px; display:flex; justify-content:space-between;">
+                                <span>${formatPrice(c.current_price)}</span>
+                                <span style="color:${isBull ? '#00D68F' : '#FF6B6B'}; font-weight:700;">${c.entry_trigger || 'Coiling'}</span>
+                            </div>
+                        </div>`;
+                    }).join('');
+                }
+            } catch (e) {}
         }
 
-        function renderRankedOpportunitiesUI(ranked) {
-            const prepContainer = document.getElementById('rankedPreparingList');
-            const entryContainer = document.getElementById('rankedEntryReadyList');
-            if (!prepContainer || !entryContainer) return;
-
-            // 1. Accumulate all PREPARING stocks persistently (remember previous coils across scans)
-            const nowMs = Date.now();
-            const MAX_PREP_AGE_MS = 60 * 60 * 1000; // Structural expiry window: retain active coils for up to 60 minutes
-
-            (ranked.preparing || []).forEach(p => {
-                if (p && p.symbol) {
-                    persistentPreparingMap[p.symbol] = {
-                        ...p,
-                        last_updated: nowMs,
-                        is_structurally_valid: true
-                    };
-                }
-            });
-
-            // Evict coiling stocks only if they exceed structural validity window AND are no longer coiling near level
-            Object.keys(persistentPreparingMap).forEach(sym => {
-                const item = persistentPreparingMap[sym];
-                if (!item) {
-                    delete persistentPreparingMap[sym];
-                    return;
-                }
-                const ageMs = nowMs - (item.last_updated || 0);
-                if (ageMs > MAX_PREP_AGE_MS) {
-                    delete persistentPreparingMap[sym];
-                    return;
-                }
-
-                // P1 Requirement: Refresh latest price from active watchlist/mover cards or fresh scan
-                // to evaluate structural validity on refreshed price rather than stale price.
-                let refreshedPrice = item.current_price;
-                const moverEl = document.querySelector(`.stock-mover-card[data-symbol="${sym}"]`);
-                if (moverEl && moverEl.getAttribute('data-price')) {
-                    const elPrice = parseFloat(moverEl.getAttribute('data-price'));
-                    if (elPrice > 0) refreshedPrice = elPrice;
-                }
-
-                if (ageMs > 25 * 60 * 1000) {
-                    // Between 25m and 60m: keep if setup remains structurally valid near breakout level
-                    const trigStr = String(item.entry_trigger || '');
-                    let isInvalidated = false;
-                    if (trigStr.includes('Enter above')) {
-                        const lvl = parseFloat(trigStr.split('₹')[1] || 0);
-                        if (lvl > 0 && refreshedPrice && (lvl - refreshedPrice) / lvl > 0.035) {
-                            // Dumped > 3.5% away from breakout level -> structurally invalidated
-                            isInvalidated = true;
-                        }
-                    } else if (trigStr.includes('Enter below')) {
-                        const lvl = parseFloat(trigStr.split('₹')[1] || 0);
-                        if (lvl > 0 && refreshedPrice && (refreshedPrice - lvl) / lvl > 0.035) {
-                            // Rallied > 3.5% away from breakdown level -> structurally invalidated
-                            isInvalidated = true;
-                        }
-                    }
-                    if (isInvalidated) {
-                        delete persistentPreparingMap[sym];
-                    }
-                }
-            });
-
-            const entryReady = (ranked.entry_ready || []).slice().sort((a, b) => {
-                const scoreA = Number(a.conviction_score !== undefined ? a.conviction_score : (a.confirmation_score || 0));
-                const scoreB = Number(b.conviction_score !== undefined ? b.conviction_score : (b.confirmation_score || 0));
-                return scoreB - scoreA;
-            });
-
-            // If any preparing stock has triggered an active or confirmed trade, remove from preparing list immediately
-            entryReady.forEach(e => {
-                if (e && e.symbol && persistentPreparingMap[e.symbol]) {
-                    delete persistentPreparingMap[e.symbol];
-                }
-            });
-            Object.keys(sessionTrackedOutcomes).forEach(sym => {
-                if (persistentPreparingMap[sym]) {
-                    delete persistentPreparingMap[sym];
-                }
-            });
-            try { localStorage.setItem('persistentPreparingMap', JSON.stringify(persistentPreparingMap)); } catch (e) { }
-
-            // Recalculate preparing list AFTER removing triggered/closed stocks and enforce top 5 maximum limit
-            const preparing = Object.values(persistentPreparingMap)
-                .sort((a, b) => {
-                    const scoreA = Number(a.conviction_score !== undefined ? a.conviction_score : (a.confirmation_score || 0));
-                    const scoreB = Number(b.conviction_score !== undefined ? b.conviction_score : (b.confirmation_score || 0));
-                    return scoreB - scoreA;
-                })
-                .slice(0, 5); // Strict limit of top 5 highest-conviction PREPARING coils
-
-            const pBadge = document.getElementById('prepCountBadge');
-            if (pBadge) pBadge.innerText = preparing.length;
-            const eBadge = document.getElementById('entryCountBadge');
-            if (eBadge) eBadge.innerText = entryReady.length;
-
-            // Sound Alert for new PREPARING setups with Score >= 70
-            preparing.forEach(c => {
-                const sym = c.symbol;
-                const score = Number(c.conviction_score || c.confirmation_score || 0);
-                const isBull = c.direction === 'BULLISH';
-                if (score >= 70 && !notifiedPreparingStocksSet.has(sym)) {
-                    notifiedPreparingStocksSet.add(sym);
-                    playPreparingAlertSound(sym, score, isBull);
-                }
-            });
-
-            // 1. Render Preparing
-            if (preparing.length === 0) {
-                prepContainer.innerHTML = '<div style="font-size:0.68rem; color:var(--text-muted); padding:10px 0; text-align:center;">No stocks coiling. Continuous scanner actively scanning 219 F&O...</div>';
-            } else {
-                let html = '';
-                preparing.forEach((c, idx) => {
-                    const sym = c.symbol.replace('.NS', '');
-                    const isBull = c.direction === 'BULLISH';
-                    const col = isBull ? 'var(--neon-green)' : 'var(--neon-red)';
-                    const score = c.conviction_score || 70;
-                    const logoUrl = getStockLogoUrl(sym);
-                    const logoHtml = logoUrl ? `<img src="${logoUrl}" style="width:20px; height:20px; border-radius:50%; object-fit:contain; background:#1e293b;" onerror="this.style.display='none';">` : '';
-                    const prc = c.current_price ? `₹${Number(c.current_price).toFixed(2)}` : '';
-                    const rawPrcVal = c.current_price ? Number(c.current_price) : '';
-                    html += `
-                    <div class="stock-mover-card" data-symbol="${c.symbol}" data-price="${rawPrcVal}" data-score="${score}" onclick="userSelectStock('${c.symbol}', this)" style="border-left-color:${col}; margin-bottom:6px; padding:10px 14px;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:900; font-size:0.90rem; color:#fff; display:flex; align-items:center; gap:8px;">
-                                ${logoHtml}
-                                #${idx + 1} ${sym} <span style="font-size:0.68rem; color:${col}; font-weight:800;">${isBull ? '▲ PRE-BREAKOUT' : '▼ PRE-BREAKDOWN'}</span>
-                            </span>
-                            <span style="display:flex; align-items:center; gap:8px;">
-                                <span style="font-size:0.86rem; color:#fff; font-weight:800;">${prc}</span>
-                                <span style="font-size:0.82rem; color:${col}; font-weight:900;">${c.change_pct >= 0 ? '+' : ''}${c.change_pct}%</span>
-                            </span>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; font-size:0.70rem; color:var(--text-muted); margin-top:5px; font-weight:600;">
-                            <span>Score: <b style="color:var(--neon-cyan); font-weight:800;">${score}/100</b></span>
-                            <span style="color:${col}; font-weight:800;">${c.entry_trigger || 'Awaiting level'}</span>
-                        </div>
-                    </div>`;
-                });
-                prepContainer.innerHTML = html;
-            }
-
-            // 2. Render Entry Ready (Combines fresh ranked signals + persistent active/closed trades)
-            // Gather all candidate trades to display in Entry Ready:
-            const combinedEntryMap = new Map();
-
-            // First, populate from sessionTrackedOutcomes (active, target hit, SL hit)
-            Object.values(sessionTrackedOutcomes).forEach(tr => {
-                if (tr && tr.symbol) combinedEntryMap.set(tr.symbol, tr);
-            });
-
-            // Second, merge activeConfirmedTrades from memory
-            Object.values(activeConfirmedTrades).forEach(tr => {
-                if (tr && tr.symbol) {
-                    const smc = tr.smc || {};
-                    const isBull = smc.action && smc.action.includes('BUY');
-                    combinedEntryMap.set(tr.symbol, {
-                        symbol: tr.symbol,
-                        direction: isBull ? 'BULLISH' : 'BEARISH',
-                        current_price: smc.live_price || smc.current_price || smc.entry_price,
-                        live_price: smc.live_price || smc.current_price || smc.entry_price,
-                        entry_price: smc.entry_price || smc.current_price,
-                        lot_size: smc.lot_size || smc.quantity || null,
-                        quantity: smc.lot_size || smc.quantity || null,
-                        change_pct: smc.change_pct || 0.0,
-                        suggested_sl: smc.suggested_sl,
-                        suggested_tp1: smc.suggested_tp1,
-                        suggested_tp2: smc.suggested_tp2,
-                        risk_reward_ratio: smc.risk_reward_ratio || 1.2,
-                        conviction_score: smc.composite_score || 95,
-                        outcome: 'ACTIVE',
-                        stage: 'CONFIRMED'
-                    });
-                }
-            });
-
-            // Third, merge or overwrite with fresh ranked entryReady items
-            entryReady.forEach(c => {
-                if (c && c.symbol) {
-                    const existing = combinedEntryMap.get(c.symbol) || {};
-                    combinedEntryMap.set(c.symbol, {
-                        ...existing,
-                        ...c,
-                        outcome: existing.outcome || 'ACTIVE',
-                        stage: c.stage || 'CONFIRMED'
-                    });
-                }
-            });
-
-            const allDisplayEntry = Array.from(combinedEntryMap.values()).sort((a, b) => {
-                // Active trades first, then by score
-                const aActive = (a.outcome === 'ACTIVE' || !a.outcome) ? 1 : 0;
-                const bActive = (b.outcome === 'ACTIVE' || !b.outcome) ? 1 : 0;
-                if (aActive !== bActive) return bActive - aActive;
-                const scoreA = Number(a.conviction_score || a.confirmation_score || 0);
-                const scoreB = Number(b.conviction_score || b.confirmation_score || 0);
-                return scoreB - scoreA;
-            });
-
-            if (eBadge) eBadge.innerText = allDisplayEntry.filter(x => x.outcome === 'ACTIVE' || !x.outcome).length;
-
-            if (allDisplayEntry.length === 0) {
-                entryContainer.innerHTML = '<div style="font-size:0.75rem; color:var(--text-muted); padding:20px 0; text-align:center;">NO 5M TRADE (Default state: waiting for confirmed structure)</div>';
-            } else {
-                let html = '';
-                allDisplayEntry.forEach((c, idx) => {
-                    const sym = c.symbol.replace('.NS', '');
-                    const isBull = c.direction === 'BULLISH' || c.direction === 'BUY';
-                    const col = isBull ? 'var(--neon-green)' : 'var(--neon-red)';
-                    const logoUrl = getStockLogoUrl(sym);
-                    const logoHtml = logoUrl ? `<img src="${logoUrl}" style="width:22px; height:22px; border-radius:50%; object-fit:contain; background:#1e293b;" onerror="this.style.display='none';">` : '';
-                    const prc = c.current_price ? `₹${Number(c.current_price).toFixed(2)}` : '';
-                    
-                    // Compute realistic trade return percentage or day change percentage
-                    const currP = Number(c.current_price || c.live_price || c.entry_price || 0);
-                    const entryP = Number(c.entry_price || c.signal_price || currP);
-                    let displayChangePct = 0.0;
-                    if (c.change_pct !== undefined && c.change_pct !== null && c.change_pct !== 0.0) {
-                        displayChangePct = Number(c.change_pct);
-                    } else if (entryP > 0 && currP > 0) {
-                        displayChangePct = Number(((currP - entryP) / entryP * 100 * (isBull ? 1 : -1)).toFixed(2));
-                    }
-                    const changeColor = displayChangePct >= 0 ? 'var(--neon-green)' : 'var(--neon-red)';
-                    
-                    // Distinct styling for closed outcomes (SL hit or Target hit)
-                    const outcome = (c.outcome || 'ACTIVE').toUpperCase();
-                    let cardOpacity = '1.0';
-                    let statusBadge = `<span style="font-size:0.68rem; background:${col}; color:#000; padding:2px 6px; border-radius:3px; font-weight:900;">${isBull ? 'BUY (CALL)' : 'SELL (PUT)'}</span>`;
-                    let cardBorder = col;
-                    let cardBg = 'rgba(0,255,163,0.08)';
-
-                    if (outcome.includes('TARGET') || outcome.includes('TP') || outcome.includes('WIN')) {
-                        cardOpacity = '0.65';
-                        cardBg = 'rgba(0,255,163,0.04)';
-                        statusBadge = `<span style="font-size:0.68rem; background:var(--neon-green); color:#000; padding:2px 6px; border-radius:3px; font-weight:900;">🎯 TARGET HIT</span>`;
-                    } else if (outcome.includes('STOP') || outcome.includes('SL') || outcome.includes('LOSS')) {
-                        cardOpacity = '0.50';
-                        cardBorder = 'var(--neon-red)';
-                        cardBg = 'rgba(255,0,85,0.04)';
-                        statusBadge = `<span style="font-size:0.68rem; background:var(--neon-red); color:#fff; padding:2px 6px; border-radius:3px; font-weight:900;">🛑 STOP LOSS HIT</span>`;
-                    }
-
-                    const rawEntryPrc = currP ? currP : '';
-                    const rawEntryScore = c.conviction_score || c.confirmation_score || 90;
-                    html += `
-                    <div class="stock-mover-card" data-symbol="${c.symbol}" data-price="${rawEntryPrc}" data-score="${rawEntryScore}" onclick="userSelectStock('${c.symbol}', this)" style="border-left-color:${cardBorder}; border-color:${cardBorder}; background:${cardBg}; opacity:${cardOpacity}; margin-bottom:6px; padding:10px 14px; transition:opacity 0.3s ease;">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-weight:900; font-size:0.92rem; color:#fff; display:flex; align-items:center; gap:8px;">
-                                ${logoHtml}
-                                #${idx + 1} ${sym} ${statusBadge}
-                            </span>
-                            <span style="display:flex; align-items:center; gap:8px;">
-                                <span style="font-size:0.88rem; color:#fff; font-weight:800;">${prc}</span>
-                                <span style="font-size:0.84rem; color:${changeColor}; font-weight:900;">${displayChangePct >= 0 ? '+' : ''}${displayChangePct}%</span>
-                            </span>
-                        </div>
-                        <div style="font-size:0.72rem; color:#fff; margin-top:5px; display:flex; justify-content:space-between; font-weight:600;">
-                            <span>SL: ₹${c.suggested_sl} | TP1: ₹${c.suggested_tp1}</span>
-                            <span style="color:var(--neon-green); font-weight:900;">RR 1:${c.risk_reward_ratio || 1.2}</span>
-                        </div>
-                    </div>`;
-                });
-                entryContainer.innerHTML = html;
-            }
-        }
-
-        async function loadTrackerAndLearningDiagnostics() {
+        async function loadSectors() {
             try {
-                const res = await fetch('/api/learning/diagnostics');
-                const data = await res.json();
-                if (data.success) {
-                    const stats = data.tracker_stats || {};
-                    const prepCount = stats.active_prep_count || 0;
-                    const openCount = stats.open_signals_count || 0;
-                    const pms = data.post_mortems || [];
-
-                    const tb = document.getElementById('trackerBadge');
-                    if (tb) tb.innerText = `⚡ TRACKER: ${prepCount} COILS | ${openCount} ACTIVE`;
-
-                    const lb = document.getElementById('learningBadge');
-                    if (lb) lb.innerText = `🧠 LEARNER: ${pms.length} POST-MORTEMS`;
-                }
-            } catch (e) { }
+                const res = await fetch('/api/groww/sectors-dynamic');
+                const d = await res.json();
+                const grid = document.getElementById('sectorHeatGrid');
+                if (!d.success || !d.sectors) return;
+                const entries = Object.entries(d.sectors).slice(0, 8);
+                grid.innerHTML = entries.map(([name, info]) => {
+                    const chg = Number(info.change || 0);
+                    const isBull = chg >= 0;
+                    return `
+                    <div class="metric-card" style="padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:0.76rem; font-weight:800; color:#fff;" class="truncate">${name.replace('NIFTY ', '')}</span>
+                            <span style="font-family:'JetBrains Mono', monospace; font-size:0.78rem; font-weight:800; color:${isBull ? '#00D68F' : '#FF6B6B'};">${formatPct(chg)}</span>
+                        </div>
+                        <div style="font-size:0.68rem; color:#8B95A5; margin-top:6px;" class="truncate">
+                            ${(info.top_5 || []).slice(0, 3).map(s => s.symbol.replace('.NS', '')).join(', ') || 'Scanning...'}
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) {}
         }
 
-        function addOrUpdateConfirmedTrade(symbol, smc) {
-            if (!smc || !smc.action || (!smc.action.includes('BUY') && !smc.action.includes('SELL'))) return;
-            if (smc.is_actionable !== true || !smc.signal_status || !smc.signal_status.includes('CONFIRMED')) return;
+        async function loadNSEInstitutional() {
+            try {
+                const res = await fetch('/api/nse/institutional');
+                const d = await res.json();
+                if (!d.success) return;
+                const fii = d.fii_dii || {};
+                const fiiNet = fii.fii_net !== undefined ? `FII: ₹${fii.fii_net}Cr` : '--';
+                const diiNet = fii.dii_net !== undefined ? `DII: ₹${fii.dii_net}Cr` : '--';
+                document.getElementById('dashFiiDii').innerText = `${fiiNet} | ${diiNet}`;
+                document.getElementById('dashInstBias').innerText = (d.bias && d.bias.bias) || 'Institutional Flow';
 
-            const existing = activeConfirmedTrades[symbol];
-            const isNew = !existing || !notifiedTradesSet.has(symbol);
-
-            const entryPrice = (existing && existing.smc && existing.smc.entry_price) ? existing.smc.entry_price : (smc.entry_price || smc.current_price);
-            smc.entry_price = entryPrice;
-            smc.live_price = smc.current_price || entryPrice;
-
-            activeConfirmedTrades[symbol] = {
-                signal_id: smc.signal_id || (existing ? existing.signal_id : null),
-                symbol: symbol,
-                smc: smc,
-                time: existing ? existing.time : Date.now()
-            };
-
-            if (isNew) {
-                notifiedTradesSet.add(symbol);
-                playPreparingAlertSound(symbol, 95, smc.action.includes('BUY'));
-
-                fetch('/api/signals/log-confirmed', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        symbol: symbol,
-                        direction: smc.action.includes('BUY') ? 'BUY' : 'SELL',
-                        entry_price: entryPrice,
-                        stop_loss: smc.suggested_sl,
-                        target_1: smc.suggested_tp1,
-                        target_2: smc.suggested_tp2,
-                        composite_score: smc.composite_score || 70,
-                        primary_strategy: smc.primary_strategy || 'SMC Structure',
-                        triggered_strategies: smc.triggered_strategies || []
-                    })
-                }).then(r => r.json()).then(res => {
-                    if (res && res.signal_id) {
-                        activeConfirmedTrades[symbol].signal_id = res.signal_id;
-                        try { localStorage.setItem('activeConfirmedTrades', JSON.stringify(activeConfirmedTrades)); } catch (e) { }
-                    }
-                }).catch(() => { });
-            }
-
-            try { localStorage.setItem('activeConfirmedTrades', JSON.stringify(activeConfirmedTrades)); } catch (e) { }
-            renderConfirmedBanner();
+                const deals = d.large_deals || [];
+                const dealsEl = document.getElementById('nseLargeDealsContainer');
+                dealsEl.innerHTML = deals.length === 0
+                    ? `<div class="empty-state"><div class="empty-emoji">🏛️</div><div>No recent large block deals reported.</div></div>`
+                    : deals.slice(0, 12).map(deal => `
+                        <div class="news-item">
+                            <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.82rem;">
+                                <span>${deal.symbol || deal.clientName || 'Deal'}</span>
+                                <span style="color:#48DBFB;">${deal.quantity || ''} @ ${formatPrice(deal.price)}</span>
+                            </div>
+                            <div style="font-size:0.72rem; color:#8B95A5; margin-top:2px;">${deal.dealType || ''} ${deal.buySell || ''}</div>
+                        </div>`).join('');
+            } catch (e) {}
         }
 
-        function renderConfirmedBanner(recentTracked) {
-            const banner = document.getElementById('confirmedTradeAlert');
-            const details = document.getElementById('alertDetails');
-            const alertTimeEl = document.getElementById('alertTime');
-
-            // Gather candidate confirmed trades: active confirmed trades + active signals from DB + entry ready setups
-            const candidateTrades = [];
-
-            // 1. From activeConfirmedTrades (live paper/executed trades in memory)
-            Object.values(activeConfirmedTrades).forEach(tr => {
-                if (!tr || !tr.symbol) return;
-                const smc = tr.smc || {};
-                const isBuy = smc.action && smc.action.includes('BUY');
-                candidateTrades.push({
-                    symbol: tr.symbol,
-                    direction: isBuy ? 'BUY' : 'SELL',
-                    entry_price: smc.entry_price || smc.current_price,
-                    stop_loss: smc.suggested_sl,
-                    target_1: smc.suggested_tp1,
-                    target_2: smc.suggested_tp2,
-                    score: smc.composite_score || 95,
-                    strategy: smc.primary_strategy || 'SMC Momentum Ignition',
-                    is_live_position: true,
-                    status: 'ACTIVE'
-                });
-            });
-
-            // 2. From recentTracked (database active signals)
-            (recentTracked || []).forEach(s => {
-                if (!s || !s.symbol) return;
-                if ((s.outcome || '').toUpperCase() === 'ACTIVE') {
-                    if (!candidateTrades.some(t => t.symbol === s.symbol)) {
-                        candidateTrades.push({
-                            symbol: s.symbol,
-                            direction: s.direction || 'BUY',
-                            entry_price: s.signal_price || s.entry_price,
-                            stop_loss: s.stop_loss,
-                            target_1: s.target_1,
-                            target_2: s.target_2,
-                            score: s.score || 90,
-                            strategy: s.strategy || 'SMC Structure',
-                            is_live_position: true,
-                            status: 'ACTIVE'
-                        });
-                    }
-                }
-            });
-
-            // If no active or entry-ready trades exist, hide banner
-            if (candidateTrades.length === 0) {
-                banner.style.display = 'none';
-                return;
-            }
-
-            // Pick the single HIGHEST SCORE trade as the TOP RECOMMENDATION
-            candidateTrades.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-            const bestTrade = candidateTrades[0];
-            const cleanSym = bestTrade.symbol.replace('.NS', '');
-            const isBuy = bestTrade.direction === 'BUY' || bestTrade.direction === 'BULLISH';
-            const actionText = isBuy ? 'BUY / CALL (CE)' : 'SELL / PUT (PE)';
-            const actionBg = isBuy ? 'var(--neon-green)' : 'var(--neon-red)';
-            const actionColor = isBuy ? '#000' : '#fff';
-
-            // Real-time 1 Lot PnL calculation: Strictly require verified lot size and live price. No unsafe fake fallback!
-            const lotQty = Number(bestTrade.lot_size || bestTrade.quantity || 0);
-            const entryVal = Number(bestTrade.entry_price || 0);
-            const currentVal = Number(bestTrade.live_price || bestTrade.current_price || 0);
-            let pnlPillHtml = '';
-            if (lotQty > 0 && entryVal > 0 && currentVal > 0) {
-                const ptsDiff = isBuy ? (currentVal - entryVal) : (entryVal - currentVal);
-                const pnlRs = Math.round(ptsDiff * lotQty);
-                const pnlPct = ((ptsDiff / entryVal) * 100).toFixed(2);
-                const pnlColor = pnlRs >= 0 ? 'var(--neon-green)' : 'var(--neon-red)';
-                const pnlSign = pnlRs >= 0 ? '+' : '';
-                pnlPillHtml = `
-                    <span style="font-size:0.86rem; background:rgba(0,0,0,0.6); padding:3px 10px; border-radius:4px; border:1px solid ${pnlColor}; color:${pnlColor}; font-weight:900;">
-                        1-Lot PnL (${lotQty} Qty): ${pnlSign}₹${pnlRs.toLocaleString('en-IN')} (${pnlSign}${pnlPct}%)
-                    </span>`;
-            }
-
-            banner.style.display = 'block';
-            banner.style.borderColor = isBuy ? 'var(--neon-green)' : 'var(--neon-red)';
-            banner.style.background = isBuy ? 'rgba(0,255,163,0.08)' : 'rgba(255,0,85,0.08)';
-
-            if (alertTimeEl) {
-                alertTimeEl.innerText = `TOP PICK • SCORE ${bestTrade.score}/100`;
-                alertTimeEl.style.color = 'var(--neon-cyan)';
-            }
-
-            let html = `
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                <div style="display:flex; align-items:center; gap:12px;">
-                    <span style="font-size:1.05rem; font-weight:900; color:#fff;">⭐ TOP CONFIRMED TRADE: <b>${cleanSym}</b></span>
-                    <span style="font-size:0.75rem; background:${actionBg}; color:${actionColor}; padding:3px 8px; border-radius:4px; font-weight:900; letter-spacing:0.5px;">${actionText}</span>
-                    <span style="font-size:0.88rem; font-weight:800; color:#fff;">Entry: ₹${Number(bestTrade.entry_price).toFixed(2)}</span>
-                    ${pnlPillHtml}
-                </div>
-                <div style="display:flex; align-items:center; gap:14px; font-size:0.80rem;">
-                    <span>SL: <b style="color:var(--neon-red);">₹${bestTrade.stop_loss}</b></span>
-                    <span>TP: <b style="color:var(--neon-green);">₹${bestTrade.target_1}</b></span>
-                    <button onclick="userSelectStock('${bestTrade.symbol}')" style="background:var(--neon-cyan); color:#000; font-weight:900; border:none; border-radius:4px; padding:3px 10px; cursor:pointer; font-size:0.72rem; font-family:'JetBrains Mono',monospace;">VIEW SETUP ➔</button>
-                </div>
-            </div>`;
-
-            // If there are other confirmed trades, show compact tickers
-            if (candidateTrades.length > 1) {
-                const others = candidateTrades.slice(1);
-                html += `
-                <div style="margin-top:6px; pt:4px; border-top:1px solid rgba(255,255,255,0.1); font-size:0.72rem; color:var(--text-muted); display:flex; align-items:center; gap:8px;">
-                    <span>Other Confirmed:</span>`;
-                others.forEach(oth => {
-                    const oSym = oth.symbol.replace('.NS', '');
-                    const oBuy = oth.direction === 'BUY' || oth.direction === 'BULLISH';
-                    const oEntry = typeof oth.entry_price === 'number' ? oth.entry_price.toFixed(2) : parseFloat(oth.entry_price || 0).toFixed(2);
-                    html += `
-                    <span onclick="userSelectStock('${oth.symbol}')" style="cursor:pointer; color:#fff; background:rgba(255,255,255,0.06); padding:2px 6px; border-radius:3px; font-weight:700;">
-                        ${oSym} <b style="color:${oBuy ? 'var(--neon-green)' : 'var(--neon-red)'}; font-size:0.65rem;">${oBuy ? 'BUY' : 'SELL'}</b> (₹${oEntry})
-                    </span>`;
-                });
-                html += `</div>`;
-            }
-
-            details.innerHTML = html;
-        }
-
-        async function syncActiveTradeBanner() {
+        async function loadActiveSignals() {
             try {
                 const res = await fetch('/api/signals/active');
-                const data = await res.json();
-                if (data.success) {
-                    const activeDbList = data.active_signals || [];
-                    const recentTracked = data.recent_tracked || [];
-
-                    // Populate or update persistent sessionTrackedOutcomes
-                    recentTracked.forEach(s => {
-                        if (!s || !s.symbol) return;
-                        const outcome = (s.outcome || 'ACTIVE').toUpperCase();
-                        const existing = sessionTrackedOutcomes[s.symbol] || {};
-                        sessionTrackedOutcomes[s.symbol] = {
-                            symbol: s.symbol,
-                            direction: s.direction || 'BUY',
-                            current_price: s.live_price || s.signal_price || s.entry_price,
-                            live_price: s.live_price || s.signal_price || s.entry_price,
-                            entry_price: s.entry_price || s.signal_price,
-                            change_pct: (s.change_pct !== undefined && s.change_pct !== null) ? s.change_pct : (existing.change_pct || 0.0),
-                            suggested_sl: s.stop_loss,
-                            suggested_tp1: s.target_1,
-                            suggested_tp2: s.target_2,
-                            risk_reward_ratio: 1.5,
-                            conviction_score: s.score || 95,
-                            outcome: outcome,
-                            lot_size: s.lot_size || s.quantity || 100,
-                            quantity: s.lot_size || s.quantity || 100,
-                            stage: outcome === 'ACTIVE' ? 'CONFIRMED' : outcome
-                        };
-                    });
-                    try { localStorage.setItem('sessionTrackedOutcomes', JSON.stringify(sessionTrackedOutcomes)); } catch (e) { }
-
-                    if (activeDbList.length === 0) {
-                        activeConfirmedTrades = {};
-                        try { localStorage.removeItem('activeConfirmedTrades'); } catch (e) { }
-                        renderConfirmedBanner(recentTracked);
-                        return;
-                    }
-
-                    const activeDbIds = new Set(activeDbList.map(s => s.id));
-                    const activeDbSymbols = new Set(activeDbList.map(s => s.symbol));
-
-                    // Purge any activeConfirmedTrades that do not exist as an ACTIVE trade in today's DB session
-                    // P1 Requirement: When a saved trade has an ID, require an exact ID match. Use symbol matching ONLY when there is no ID.
-                    Object.keys(activeConfirmedTrades).forEach(sym => {
-                        const tr = activeConfirmedTrades[sym];
-                        let isValidActive = false;
-                        if (tr.signal_id) {
-                            isValidActive = activeDbIds.has(tr.signal_id);
-                        } else {
-                            isValidActive = activeDbSymbols.has(sym) || activeDbSymbols.has(`${sym}.NS`) || activeDbSymbols.has(sym.replace('.NS', ''));
-                        }
-                        if (!isValidActive) {
-                            delete activeConfirmedTrades[sym];
-                        }
-                    });
-                    try { 
-                        localStorage.setItem('activeConfirmedTrades', JSON.stringify(activeConfirmedTrades)); 
-                        localStorage.setItem('sessionTrackedOutcomes', JSON.stringify(sessionTrackedOutcomes));
-                    } catch (e) { }
-                    renderConfirmedBanner(recentTracked);
+                const d = await res.json();
+                const grid = document.getElementById('dashConfirmedSignalsGrid');
+                const badge = document.getElementById('dashConfirmedBadge');
+                const active = d.active_signals || [];
+                const navBadge = document.getElementById('navActiveBadge');
+                if (active.length > 0) {
+                    navBadge.style.display = 'inline-flex';
+                    navBadge.innerText = active.length;
+                } else {
+                    navBadge.style.display = 'none';
                 }
-            } catch (e) { }
+                if (badge) badge.innerText = `${active.length} Active`;
+
+                const list = active.length > 0 ? active : (d.recent_tracked || []);
+                if (!grid) return;
+                if (list.length === 0) {
+                    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;"><div class="empty-emoji">📡</div><div>No confirmed live signals active in this session yet.</div></div>`;
+                    return;
+                }
+                grid.innerHTML = list.map(s => {
+                    const isBull = (s.direction || '').toUpperCase() === 'BUY';
+                    const entryP = Number(s.entry_price || s.signal_price || 0);
+                    const liveP = Number(s.live_price || entryP);
+                    const qty = Number(s.lot_size || s.quantity || 1);
+                    const pnl = entryP > 0 ? (isBull ? (liveP - entryP) : (entryP - liveP)) * qty : 0;
+                    const pnlPct = entryP > 0 ? ((isBull ? (liveP - entryP) : (entryP - liveP)) / entryP) * 100 : 0;
+                    const isPos = pnl >= 0;
+                    return `
+                    <div class="confirmed-signal-card ${isBull ? '' : 'bear'}" onclick="userSelectStock('${s.symbol}')">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-weight:900; font-size:0.95rem; color:#fff;">${s.symbol.replace('.NS', '')}</span>
+                            <span class="badge ${isBull ? 'badge-bull' : 'badge-bear'}">${s.direction}</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:0.78rem;">
+                            <span>Entry: <b>${formatPrice(entryP)}</b></span>
+                            <span>Live: <b>${formatPrice(liveP)}</b></span>
+                            <span class="${isPos ? 'pnl-pill-pos' : 'pnl-pill-neg'}">${isPos ? '+' : ''}${formatPrice(pnl)} (${formatPct(pnlPct)})</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; margin-top:6px; font-size:0.72rem; color:#8B95A5;">
+                            <span>SL: <b style="color:#FF6B6B;">${formatPrice(s.stop_loss)}</b></span>
+                            <span>TP1: <b style="color:#00D68F;">${formatPrice(s.target_1)}</b></span>
+                            <span class="badge badge-neutral" style="font-size:0.65rem;">${s.outcome || 'ACTIVE'}</span>
+                        </div>
+                    </div>`;
+                }).join('');
+            } catch (e) {}
         }
 
-        async function loadNSEInstitutionalData(stockSymbol) {
+        async function loadRecentSignals() {
             try {
-                const sym = stockSymbol || currentStockSymbol || '';
-                const res = await fetch(`/api/nse/institutional?symbol=${encodeURIComponent(sym)}`);
-                const data = await res.json();
-                if (data.success) {
-                    const bias = data.bias || {};
-                    const fii = bias.fii_net || 0;
-                    const dii = bias.dii_net || 0;
-                    const fiiEl = document.getElementById('nseFiiVal');
-                    const diiEl = document.getElementById('nseDiiVal');
-                    fiiEl.innerText = `${fii >= 0 ? '+' : ''}₹${fii.toLocaleString()} Cr`;
-                    fiiEl.style.color = fii >= 0 ? 'var(--neon-green)' : 'var(--neon-red)';
-                    diiEl.innerText = `${dii >= 0 ? '+' : ''}₹${dii.toLocaleString()} Cr`;
-                    diiEl.style.color = dii >= 0 ? 'var(--neon-green)' : 'var(--neon-red)';
-                    document.getElementById('nseBiasVal').innerText = bias.overall_bias || 'NEUTRAL';
-                    document.getElementById('nseSyncTime').innerText = 'SYNCED ' + new Date().toLocaleTimeString();
+                const res = await fetch('/api/signals/recent');
+                const d = await res.json();
+                const container = document.getElementById('recentSignalsTable');
+                const sigs = d.signals || [];
+
+                let totalPnl = 0;
+                let wins = 0;
+                let losses = 0;
+
+                const rowsHtml = sigs.map(s => {
+                    const isBull = (s.direction || '').toUpperCase() === 'BUY';
+                    const entryP = Number(s.entry_price || s.signal_price || 0);
+                    const exitP = Number(s.exit_price || s.live_price || entryP);
+                    const qty = Number(s.quantity || s.lot_size || 1);
+                    const rawPnl = s.pnl !== undefined && s.pnl !== null
+                        ? Number(s.pnl)
+                        : (entryP > 0 ? (isBull ? (exitP - entryP) : (entryP - exitP)) * qty : 0);
+                    const pnlPct = entryP > 0 ? ((isBull ? (exitP - entryP) : (entryP - exitP)) / entryP) * 100 : 0;
+
+                    totalPnl += rawPnl;
+                    const out = (s.outcome || '').toUpperCase();
+                    if (out.includes('WIN') || out.includes('TARGET') || rawPnl > 0) wins++;
+                    else if (out.includes('LOSS') || out.includes('STOP') || rawPnl < 0) losses++;
+
+                    const isPos = rawPnl >= 0;
+                    return `
+                    <div class="trade-history-row" onclick="userSelectStock('${s.symbol}')" style="cursor:pointer;">
+                        <span style="font-size:0.72rem; color:#8B95A5;">${formatDateTime(s.datetime_str)}</span>
+                        <span style="font-weight:800;">${s.symbol.replace('.NS', '')}</span>
+                        <span class="badge ${isBull ? 'badge-bull' : 'badge-bear'}">${s.direction}</span>
+                        <span>${formatPrice(entryP)}</span>
+                        <span class="${isPos ? 'pnl-pill-pos' : 'pnl-pill-neg'}">${isPos ? '+' : ''}${formatPrice(rawPnl)} (${formatPct(pnlPct)})</span>
+                        <span class="badge badge-neutral">${s.outcome || 'CLOSED'}</span>
+                    </div>`;
+                }).join('');
+
+                const totalClosed = wins + losses;
+                const wr = totalClosed > 0 ? ((wins / totalClosed) * 100).toFixed(1) : '--';
+                const totalPnlEl = document.getElementById('histTotalPnl');
+                if (totalPnlEl) {
+                    totalPnlEl.innerText = `${totalPnl >= 0 ? '+' : ''}${formatPrice(totalPnl)}`;
+                    totalPnlEl.style.color = totalPnl >= 0 ? '#00D68F' : '#FF6B6B';
                 }
-            } catch (e) { }
+                if (document.getElementById('histWins')) document.getElementById('histWins').innerText = wins;
+                if (document.getElementById('histLosses')) document.getElementById('histLosses').innerText = losses;
+                if (document.getElementById('histWinRate')) document.getElementById('histWinRate').innerText = `${wr}%`;
+                if (document.getElementById('histTotalCount')) document.getElementById('histTotalCount').innerText = `${sigs.length} Signals`;
+
+                if (sigs.length === 0) {
+                    container.innerHTML = `<div class="empty-state"><div class="empty-emoji">📜</div><div>No historical signals found.</div></div>`;
+                    return;
+                }
+                container.innerHTML = rowsHtml;
+            } catch (e) {}
+        }
+
+        async function loadPerformanceStats() {
+            try {
+                const res = await fetch('/api/signals/performance');
+                const d = await res.json();
+                if (!d.success || !d.stats) return;
+                const st = d.stats;
+                document.getElementById('perfWinRate').innerText = `${Number(st.win_rate || 0).toFixed(1)}%`;
+                document.getElementById('perfTotalSignals').innerText = `${st.total_signals || 0} Total Signals`;
+                document.getElementById('perfProfitFactor').innerText = Number(st.profit_factor || 0).toFixed(2);
+                document.getElementById('perfTotalPnl').innerText = formatPrice(st.total_pnl || 0);
+                document.getElementById('perfAvgWinLoss').innerText = `Avg Win: ${formatPrice(st.avg_win)} | Loss: ${formatPrice(st.avg_loss)}`;
+
+                const breakdown = st.strategy_breakdown || {};
+                const el = document.getElementById('strategyBreakdownContainer');
+                const entries = Object.entries(breakdown);
+                el.innerHTML = entries.length === 0
+                    ? `<div class="empty-state"><div class="empty-emoji">📊</div><div>Not enough closed trades for strategy breakdown yet.</div></div>`
+                    : entries.map(([name, info]) => `
+                        <div class="data-row">
+                            <span style="font-weight:700;">${name}</span>
+                            <span>${info.wins || 0}W / ${info.losses || 0}L (${Number(info.win_rate || 0).toFixed(1)}%)</span>
+                        </div>`).join('');
+            } catch (e) {}
+        }
+
+        async function loadMissedMoves() {
+            try {
+                const res = await fetch('/api/signals/missed');
+                const d = await res.json();
+                const el = document.getElementById('missedMovesContainer');
+                const moves = d.missed_moves || [];
+                el.innerHTML = moves.length === 0
+                    ? `<div class="empty-state"><div class="empty-emoji">🕵️</div><div>No missed moves recorded.</div></div>`
+                    : moves.slice(0, 15).map(m => `
+                        <div class="trade-history-row">
+                            <span style="font-weight:800;">${(m.symbol || '').replace('.NS', '')}</span>
+                            <span class="badge badge-warning">${m.direction || '--'}</span>
+                            <span style="color:#00D68F;">${formatPct(m.move_pct)}</span>
+                            <span style="font-size:0.72rem; color:#8B95A5;">${formatDateTime(m.detected_at)}</span>
+                        </div>`).join('');
+            } catch (e) {}
+        }
+
+        async function loadLearningTab() {
+            try {
+                const [diagRes, nseRes, calRes] = await Promise.all([
+                    fetch('/api/learning/diagnostics').then(r => r.json()).catch(() => ({})),
+                    fetch('/api/nse/institutional').then(r => r.json()).catch(() => ({})),
+                    fetch('/api/signals/calibrations').then(r => r.json()).catch(() => ({}))
+                ]);
+
+                if (diagRes.success) {
+                    const stats = diagRes.tracker_stats || {};
+                    const pms = diagRes.post_mortems || [];
+                    document.getElementById('learnStatusVal').innerText = `● ${stats.status || 'ONLINE_ACTIVE'}`;
+                    document.getElementById('learnPmCount').innerText = pms.length;
+                    document.getElementById('learnCoilsCount').innerText = stats.active_prep_count || 0;
+
+                    const pmEl = document.getElementById('learnPostMortemsContainer');
+                    pmEl.innerHTML = pms.length === 0
+                        ? `<div class="empty-state"><div class="empty-emoji">🧠</div><div>No post-mortems recorded yet. Bot is actively learning from live scans.</div></div>`
+                        : pms.map(pm => {
+                            const pnl = Number(pm.pnl_pct || pm.return_pct || 0);
+                            const isPos = pnl >= 0;
+                            return `
+                            <div class="trade-history-row" onclick="userSelectStock('${pm.symbol || ''}')" style="cursor:pointer;">
+                                <span style="font-weight:800;">${(pm.symbol || '--').replace('.NS', '')}</span>
+                                <span class="badge ${isPos ? 'badge-bull' : 'badge-bear'}">${pm.outcome || pm.direction || '--'}</span>
+                                <span class="${isPos ? 'pnl-pill-pos' : 'pnl-pill-neg'}">${formatPct(pnl)}</span>
+                                <span style="font-size:0.74rem; color:#cbd5e1;" class="truncate">${pm.lesson || pm.reason || pm.notes || 'Pattern analyzed'}</span>
+                                <span style="font-size:0.7rem; color:#8B95A5;">${formatDateTime(pm.created_at || pm.datetime_str)}</span>
+                            </div>`;
+                        }).join('');
+                }
+
+                if (nseRes.success) {
+                    const fii = nseRes.fii_dii || {};
+                    const fiiNet = fii.fii_net !== undefined ? `FII: ₹${fii.fii_net}Cr` : '--';
+                    const diiNet = fii.dii_net !== undefined ? `DII: ₹${fii.dii_net}Cr` : '--';
+                    document.getElementById('learnFiiDiiVal').innerText = `${fiiNet} | ${diiNet}`;
+
+                    const deals = nseRes.large_deals || [];
+                    const dealsEl = document.getElementById('learnLargeDealsContainer');
+                    dealsEl.innerHTML = deals.length === 0
+                        ? `<div class="empty-state"><div class="empty-emoji">🏛️</div><div>No recent FII/DII or promoter large deals reported.</div></div>`
+                        : deals.slice(0, 12).map(deal => `
+                            <div class="news-item">
+                                <div style="display:flex; justify-content:space-between; font-weight:700; font-size:0.82rem;">
+                                    <span>${deal.symbol || deal.clientName || 'Institutional Deal'}</span>
+                                    <span style="color:#48DBFB;">${deal.quantity || ''} @ ${formatPrice(deal.price)}</span>
+                                </div>
+                                <div style="font-size:0.72rem; color:#8B95A5; margin-top:2px;">${deal.dealType || ''} ${deal.buySell || ''}</div>
+                            </div>`).join('');
+                }
+
+                if (calRes.success && calRes.calibrations) {
+                    const calEl = document.getElementById('learnCalibrationsContainer');
+                    const entries = Object.entries(calRes.calibrations);
+                    calEl.innerHTML = entries.length === 0
+                        ? `<div class="empty-state"><div class="empty-emoji">⚖️</div><div>Waiting for N >= 15 closed outcomes to calibrate strategy weights.</div></div>`
+                        : entries.map(([strat, mult]) => {
+                            if (typeof mult === 'object' && mult !== null) {
+                                const w = mult.weight_multiplier ?? 1.0;
+                                const n = mult.sample_size ?? 0;
+                                const wr = mult.win_rate ?? 0;
+                                const pf = mult.net_profit_factor ?? 0;
+                                return `
+                                <div class="data-row" style="padding:8px 4px;">
+                                    <span style="font-weight:800; color:#fff;">${strat}</span>
+                                    <div style="display:flex; gap:10px; align-items:center; font-family:'JetBrains Mono', monospace; font-size:0.75rem;">
+                                        <span class="badge badge-stage">Weight: ${w}x</span>
+                                        <span style="color:#8B95A5;">Samples: <b style="color:#E8E8E8;">${n}</b></span>
+                                        <span style="color:${wr >= 50 ? '#00D68F' : '#FF6B6B'};">Win: <b>${wr}%</b></span>
+                                        <span style="color:#48DBFB;">PF: <b>${pf}</b></span>
+                                    </div>
+                                </div>`;
+                            }
+                            return `
+                            <div class="data-row">
+                                <span style="font-weight:700;">${strat}</span>
+                                <span style="font-family:'JetBrains Mono', monospace; color:#48DBFB;">${mult}x</span>
+                            </div>`;
+                        }).join('');
+                }
+            } catch (e) {}
+        }
+
+        async function loadDiagnostics() {
+            try {
+                const res = await fetch('/api/learning/diagnostics');
+                const d = await res.json();
+                if (!d.success) return;
+                const stats = d.tracker_stats || {};
+                document.getElementById('trackerPill').innerText = `⚡ ${stats.active_prep_count || 0} Coils`;
+                document.getElementById('perfPostMortems').innerText = (d.post_mortems || []).length;
+            } catch (e) {}
         }
 
         function cycleScanTarget() {
-            // If user recently interacted (< 20 seconds ago), do NOT hijack their manual inspection
-            if (Date.now() - userLastInteractionTime < 20000) {
-                return;
-            }
-
-            // Gather candidate pool: all mover cards across Bullish, Bearish, and Preparing
-            const cards = Array.from(document.querySelectorAll('.stock-mover-card[data-symbol]'));
-            if (cards.length === 0 && universePool.length === 0) return;
-
-            let nextSymbol = null;
-            if (cards.length > 0) {
-                autoCycleIndex = (autoCycleIndex + 1) % cards.length;
-                const card = cards[autoCycleIndex];
-                nextSymbol = card.getAttribute('data-symbol');
-            }
-
-            if (!nextSymbol && universePool.length > 0) {
-                autoCycleIndex = (autoCycleIndex + 1) % universePool.length;
-                nextSymbol = universePool[autoCycleIndex];
-            }
-
-            if (nextSymbol) {
-                selectStock(nextSymbol, true);
-            }
+            if (Date.now() - userLastInteractionTime < 30000) return;
+            const pool = [...bullMovers.slice(0, 5), ...bearMovers.slice(0, 5)];
+            if (pool.length === 0) return;
+            autoCycleIndex = (autoCycleIndex + 1) % pool.length;
+            selectStock(pool[autoCycleIndex].symbol, true);
         }
 
-        window.onload = init;
+        // --- Init ---
+        async function init() {
+            document.body.addEventListener('click', initAudioContext, { once: true });
+            await loadStockLogos();
+            await Promise.all([
+                loadStatus(),
+                loadMovers(),
+                loadRankedOpportunities(),
+                loadSectors(),
+                loadNSEInstitutional(),
+                loadDiagnostics(),
+                loadActiveSignals()
+            ]);
+
+            setInterval(() => {
+                scanCountdown--;
+                if (scanCountdown <= 0) {
+                    scanCountdown = 300;
+                    loadMovers();
+                    loadSectors();
+                }
+                const m = String(Math.floor(scanCountdown / 60)).padStart(2, '0');
+                const s = String(scanCountdown % 60).padStart(2, '0');
+                document.getElementById('scanTimerPill').innerText = `⏱️ ${m}:${s}`;
+            }, 1000);
+
+            setInterval(loadRankedOpportunities, 12000);
+            setInterval(loadDiagnostics, 10000);
+            setInterval(loadActiveSignals, 15000);
+            setInterval(loadNSEInstitutional, 30000);
+            setInterval(cycleScanTarget, 6000);
+        }
+
+        init();
     </script>
 </body>
-
 </html>

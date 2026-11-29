@@ -2259,6 +2259,77 @@ def get_nse_institutional_data():
     except Exception as e:
         return jsonify({"success": False, "error": str(e)})
 
+@app.route("/api/groww/stock-live-details")
+def get_groww_stock_live_details():
+    """Fetches live quote, order book depth, OI, 52W H/L, circuits, and F&O contract spec from Groww SDK"""
+    try:
+        symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
+        if not symbol:
+            return jsonify({"success": False, "error": "Missing symbol"}), 400
+
+        client = screener_state.get("groww_client")
+        quote_data = {}
+        if client:
+            try:
+                quote_data = client.get_quote(
+                    exchange=client.EXCHANGE_NSE,
+                    segment=client.SEGMENT_CASH,
+                    trading_symbol=symbol
+                ) or {}
+            except Exception:
+                quote_data = {}
+
+        from core.contract_master import ContractMaster
+        contract_spec = ContractMaster.get_contract_spec(symbol)
+
+        return jsonify({
+            "success": True,
+            "symbol": symbol,
+            "quote": quote_data,
+            "contract": contract_spec or {}
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
+@app.route("/api/groww/account-overview")
+def get_groww_account_overview():
+    """Fetches live margin, holdings, positions, and orders from Groww SDK"""
+    try:
+        client = screener_state.get("groww_client")
+        margin = screener_state.get("margin") or {}
+        holdings = []
+        positions = []
+        orders = []
+
+        if client:
+            try:
+                margin = client.get_available_margin_details(timeout=5) or margin
+                screener_state["margin"] = margin
+            except Exception:
+                pass
+            try:
+                holdings = client.get_holdings_for_user(timeout=5) or []
+            except Exception:
+                holdings = []
+            try:
+                positions = client.get_positions_for_user(timeout=5) or []
+            except Exception:
+                positions = []
+            try:
+                orders = client.get_order_list(timeout=5) or []
+            except Exception:
+                orders = []
+
+        return jsonify({
+            "success": True,
+            "margin": margin,
+            "holdings": holdings[:20] if isinstance(holdings, list) else [],
+            "positions": positions[:20] if isinstance(positions, list) else [],
+            "orders": orders[:20] if isinstance(orders, list) else []
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
 if __name__ == "__main__":
     print("Auto-connecting to Groww API...")
     auto_connect_groww()
