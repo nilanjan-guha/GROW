@@ -238,6 +238,11 @@
                             <div class="metric-sub">Live 5m & Daily Learning</div>
                         </div>
                         <div class="metric-card">
+                            <div class="metric-label">Total Stocks Learned</div>
+                            <div class="metric-value" id="learnTotalStocks" style="color:#48DBFB;">0</div>
+                            <div class="metric-sub">Unique F&O Tickers</div>
+                        </div>
+                        <div class="metric-card">
                             <div class="metric-label">Post-Mortems Learned</div>
                             <div class="metric-value" id="learnPmCount" style="color:#FECA57;">0</div>
                             <div class="metric-sub">Trade Outcomes Analyzed</div>
@@ -251,6 +256,16 @@
                             <div class="metric-label">FII / DII Net Flow</div>
                             <div class="metric-value" id="learnFiiDiiVal" style="color:#48DBFB; font-size:0.88rem;">--</div>
                             <div class="metric-sub">Institutional & Holder Flow</div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>📚 Live Stock Movement Memory (Historical & Live)</span>
+                            <span class="badge badge-bull">Auto-Updating</span>
+                        </div>
+                        <div id="learnStockMemoryContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                            <div class="skeleton" style="height:80px;"></div>
                         </div>
                     </div>
 
@@ -588,9 +603,9 @@
                         </div>
                         <span style="font-family:'JetBrains Mono', monospace; font-weight:900; font-size:0.92rem; color:${chg >= 0 ? '#00D68F' : '#FF6B6B'};">${formatPct(chg)}</span>
                     </div>
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:7px; font-size:0.8rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:0.8rem;">
                         <span style="font-family:'JetBrains Mono', monospace; font-weight:700; color:#E8E8E8;">${s.price ? formatPrice(s.price) : '--'}</span>
-                        <span style="color:#48DBFB; font-weight:800;">Score: ${s.score || '--'}</span>
+                        <span style="font-size:0.7rem; color:#8B95A5;">${isBull ? '▲ Bullish' : '▼ Bearish'}</span>
                     </div>
                 </div>`;
             }).join('');
@@ -974,11 +989,36 @@
 
         async function loadLearningTab() {
             try {
-                const [diagRes, nseRes, calRes] = await Promise.all([
+                const [diagRes, nseRes, calRes, memRes] = await Promise.all([
                     fetch('/api/learning/diagnostics').then(r => r.json()).catch(() => ({})),
                     fetch('/api/nse/institutional').then(r => r.json()).catch(() => ({})),
-                    fetch('/api/signals/calibrations').then(r => r.json()).catch(() => ({}))
+                    fetch('/api/signals/calibrations').then(r => r.json()).catch(() => ({})),
+                    fetch('/api/learning/stock-memory').then(r => r.json()).catch(() => ({}))
                 ]);
+
+                if (memRes.success) {
+                    const totalEl = document.getElementById('learnTotalStocks');
+                    if (totalEl) totalEl.innerText = memRes.total_stocks_learned || 0;
+                    const memEl = document.getElementById('learnStockMemoryContainer');
+                    const rows = memRes.recent_memory || [];
+                    memEl.innerHTML = rows.length === 0
+                        ? `<div class="empty-state"><div class="empty-emoji">📚</div><div>No stock movement memory recorded yet.</div></div>`
+                        : rows.map(r => {
+                            const sym = (r.symbol || '--').replace('.NS', '');
+                            const bullWr = r.bull_win_rate !== undefined ? `${Number(r.bull_win_rate).toFixed(1)}%` : '--';
+                            const bearWr = r.bear_win_rate !== undefined ? `${Number(r.bear_win_rate).toFixed(1)}%` : '--';
+                            const samples = r.total_samples || r.sample_count || 0;
+                            const ts = r.last_scanned_at || r.updated_at || r.datetime_str || '';
+                            return `
+                            <div class="trade-history-row" onclick="userSelectStock('${sym}')" style="cursor:pointer;">
+                                <span style="font-weight:800;">${sym}</span>
+                                <span class="badge badge-bull">Bull Win: ${bullWr}</span>
+                                <span class="badge badge-bear">Bear Win: ${bearWr}</span>
+                                <span style="font-size:0.74rem; color:#48DBFB;">Samples: <b>${samples}</b></span>
+                                <span style="font-size:0.7rem; color:#8B95A5;">${formatDateTime(ts)}</span>
+                            </div>`;
+                        }).join('');
+                }
 
                 if (diagRes.success) {
                     const stats = diagRes.tracker_stats || {};

@@ -2330,6 +2330,41 @@ def get_groww_account_overview():
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
+@app.route("/api/learning/stock-memory")
+def get_learning_stock_memory():
+    """Returns total unique stocks learned and recent stock movement memory from SQLite"""
+    try:
+        from core.storage import get_db_connection
+        conn = get_db_connection()
+        cur = conn.cursor()
+
+        learned_set = set()
+        for tbl in ("stock_scan_memory", "trade_post_mortems", "historical_signals", "missed_moves"):
+            try:
+                cur.execute(f"SELECT DISTINCT symbol FROM {tbl} WHERE symbol IS NOT NULL")
+                for r in cur.fetchall():
+                    s = str(r[0]).replace(".NS", "").upper()
+                    if s and not s.startswith("TEST") and not s.endswith("_STK"):
+                        learned_set.add(s)
+            except Exception:
+                pass
+
+        recent_memory = []
+        try:
+            cur.execute("SELECT * FROM stock_scan_memory ORDER BY rowid DESC LIMIT 20")
+            recent_memory = [dict(r) for r in cur.fetchall()]
+        except Exception:
+            recent_memory = []
+
+        conn.close()
+        return jsonify({
+            "success": True,
+            "total_stocks_learned": len(learned_set),
+            "recent_memory": recent_memory
+        })
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
+
 if __name__ == "__main__":
     print("Auto-connecting to Groww API...")
     auto_connect_groww()
