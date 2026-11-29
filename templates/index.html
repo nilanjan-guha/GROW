@@ -1,31 +1,35 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GROW // F&O Quant Terminal</title>
+    <title>F&O Quant Terminal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
+
 <body>
     <div class="app-shell">
         <!-- TOP NAVIGATION -->
         <nav class="top-nav">
             <div style="display:flex; align-items:center; gap:16px;">
                 <div style="display:flex; align-items:center; gap:10px;">
-                    <div style="width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg, #6C5CE7, #00D68F); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:1.1rem; color:#fff; box-shadow:0 4px 14px rgba(108,92,231,0.4);">G</div>
+                    <div
+                        style="width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg, #6C5CE7, #00D68F); display:flex; align-items:center; justify-content:center; font-weight:900; font-size:1.1rem; color:#fff; box-shadow:0 4px 14px rgba(108,92,231,0.4);">
+                        G</div>
                     <div>
-                        <div style="font-weight:900; font-size:1.05rem; letter-spacing:0.5px; color:#fff;">GROW <span style="font-weight:600; font-size:0.75rem; color:#48DBFB;">F&O</span></div>
+                        <div style="font-weight:900; font-size:1.05rem; letter-spacing:0.5px; color:#fff;">GROW <span
+                                style="font-weight:600; font-size:0.75rem; color:#48DBFB;">F&O</span></div>
                     </div>
                 </div>
 
                 <div style="display:flex; gap:6px; margin-left:12px;">
                     <button class="tab-btn active" onclick="switchTab('dashboard', this)">🚀 Dashboard</button>
-                    <button class="tab-btn" onclick="switchTab('signals', this)">⚡ Signals <span id="navActiveBadge" class="badge badge-bull" style="margin-left:4px; display:none;">0</span></button>
-                    <button class="tab-btn" onclick="switchTab('performance', this)">📊 Performance</button>
-                    <button class="tab-btn" onclick="switchTab('learning', this)">🧠 Learning</button>
                 </div>
             </div>
 
@@ -36,7 +40,8 @@
                 </div>
                 <div class="badge badge-neutral" id="fnoCountPill">219 F&O</div>
                 <div class="badge badge-stage" id="trackerPill">⚡ 0 Coils</div>
-                <div class="badge badge-neutral" id="scanTimerPill" style="font-family:'JetBrains Mono', monospace;">⏱️ 05:00</div>
+                <div class="badge badge-neutral" id="scanTimerPill" style="font-family:'JetBrains Mono', monospace;">⏱️
+                    05:00</div>
                 <button class="btn-subtle" id="audioToggleBtn" onclick="toggleAudioMute()">🔊 Sound ON</button>
                 <button class="btn-subtle" onclick="testChimeSound()">🔔</button>
             </div>
@@ -49,13 +54,17 @@
                 <div class="card-header" style="padding:12px 14px; border-bottom:1px solid rgba(255,255,255,0.06);">
                     <span>🔥 F&O Movers</span>
                     <div style="display:flex; gap:4px;">
-                        <button class="sector-chip active" id="filterAllBtn" onclick="filterSidebar('all', this)">All</button>
-                        <button class="sector-chip" id="filterBullBtn" onclick="filterSidebar('bull', this)">Bull</button>
-                        <button class="sector-chip" id="filterBearBtn" onclick="filterSidebar('bear', this)">Bear</button>
+                        <button class="sector-chip active" id="filterAllBtn"
+                            onclick="filterSidebar('all', this)">All</button>
+                        <button class="sector-chip" id="filterBullBtn"
+                            onclick="filterSidebar('bull', this)">Bull</button>
+                        <button class="sector-chip" id="filterBearBtn"
+                            onclick="filterSidebar('bear', this)">Bear</button>
                     </div>
                 </div>
                 <div style="padding:8px 12px; border-bottom:1px solid rgba(255,255,255,0.05);">
-                    <input type="text" id="stockSearchInput" class="search-input" placeholder="🔍 Search F&O stock..." oninput="renderSidebarLists()">
+                    <input type="text" id="stockSearchInput" class="search-input" placeholder="🔍 Search F&O stock..."
+                        oninput="renderSidebarLists()">
                 </div>
                 <div id="sidebarStockList" style="flex:1; overflow-y:auto; padding:10px;">
                     <div class="skeleton" style="height:64px; margin-bottom:8px;"></div>
@@ -72,7 +81,8 @@
                     <div class="stats-grid" style="margin-bottom:14px;">
                         <div class="metric-card">
                             <div class="metric-label">Market Status</div>
-                            <div class="metric-value" id="dashMktStatus" style="font-size:0.95rem; color:#FECA57;">Checking...</div>
+                            <div class="metric-value" id="dashMktStatus" style="font-size:0.95rem; color:#FECA57;">
+                                Checking...</div>
                             <div class="metric-sub" id="dashSessionDate">--</div>
                         </div>
                         <div class="metric-card">
@@ -98,7 +108,8 @@
                             <span>⚡ Confirmed Live Signals</span>
                             <span class="badge badge-bull" id="dashConfirmedBadge">0 Active</span>
                         </div>
-                        <div id="dashConfirmedSignalsGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; margin-top:10px;">
+                        <div id="dashConfirmedSignalsGrid"
+                            style="display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:10px; margin-top:10px;">
                             <div class="empty-state" style="grid-column:1/-1;">
                                 <div class="empty-emoji">📡</div>
                                 <div>No confirmed live signals active in this session yet.</div>
@@ -114,7 +125,8 @@
                                 <span>🎯 Entry Ready</span>
                                 <span class="badge badge-bull" id="entryBadgeCount">0 Active</span>
                             </div>
-                            <div id="entryReadyGrid" style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
+                            <div id="entryReadyGrid"
+                                style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
                                 <div class="empty-state">
                                     <div class="empty-emoji">⏳</div>
                                     <div>Waiting for confirmed 5-minute breakout structures...</div>
@@ -128,7 +140,8 @@
                                 <span>⚡ Preparing Coils</span>
                                 <span class="badge badge-stage" id="prepBadgeCount">0 Coiling</span>
                             </div>
-                            <div id="preparingGrid" style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
+                            <div id="preparingGrid"
+                                style="display:flex; flex-direction:column; gap:10px; margin-top:10px; max-height:280px; overflow-y:auto;">
                                 <div class="empty-state">
                                     <div class="empty-emoji">🔍</div>
                                     <div>Scanning 219 F&O stocks for tight compression coils...</div>
@@ -143,7 +156,8 @@
                             <span>🏭 Trending Sectors (Groww Live)</span>
                             <span class="badge badge-neutral" id="sectorSyncBadge">Live</span>
                         </div>
-                        <div id="sectorHeatGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin-top:10px;">
+                        <div id="sectorHeatGrid"
+                            style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:10px; margin-top:10px;">
                             <div class="skeleton" style="height:80px;"></div>
                             <div class="skeleton" style="height:80px;"></div>
                             <div class="skeleton" style="height:80px;"></div>
@@ -225,7 +239,8 @@
                             <span>🕵️ Missed Moves Audit</span>
                             <span class="badge badge-warning">Detected</span>
                         </div>
-                        <div id="missedMovesContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+                        <div id="missedMovesContainer"
+                            style="margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
                     </div>
                 </div>
 
@@ -234,7 +249,8 @@
                     <div class="stats-grid" style="margin-bottom:14px;">
                         <div class="metric-card">
                             <div class="metric-label">Continuous Learner</div>
-                            <div class="metric-value" id="learnStatusVal" style="color:#00D68F; font-size:0.95rem;">● ACTIVE</div>
+                            <div class="metric-value" id="learnStatusVal" style="color:#00D68F; font-size:0.95rem;">●
+                                ACTIVE</div>
                             <div class="metric-sub">Live 5m & Daily Learning</div>
                         </div>
                         <div class="metric-card">
@@ -254,7 +270,8 @@
                         </div>
                         <div class="metric-card">
                             <div class="metric-label">FII / DII Net Flow</div>
-                            <div class="metric-value" id="learnFiiDiiVal" style="color:#48DBFB; font-size:0.88rem;">--</div>
+                            <div class="metric-value" id="learnFiiDiiVal" style="color:#48DBFB; font-size:0.88rem;">--
+                            </div>
                             <div class="metric-sub">Institutional & Holder Flow</div>
                         </div>
                     </div>
@@ -264,7 +281,8 @@
                             <span>📚 Live Stock Movement Memory (Historical & Live)</span>
                             <span class="badge badge-bull">Auto-Updating</span>
                         </div>
-                        <div id="learnStockMemoryContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                        <div id="learnStockMemoryContainer"
+                            style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
                             <div class="skeleton" style="height:80px;"></div>
                         </div>
                     </div>
@@ -274,7 +292,8 @@
                             <span>🧠 What the Bot Learned (Stock Post-Mortems & Return)</span>
                             <button class="btn-subtle" onclick="loadLearningTab()">🔄 Refresh</button>
                         </div>
-                        <div id="learnPostMortemsContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                        <div id="learnPostMortemsContainer"
+                            style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
                             <div class="skeleton" style="height:80px;"></div>
                         </div>
                     </div>
@@ -284,7 +303,8 @@
                             <span>🏛️ FII / DII & Promoter / Large Holder Movement</span>
                             <span class="badge badge-neutral">NSE Live</span>
                         </div>
-                        <div id="learnLargeDealsContainer" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+                        <div id="learnLargeDealsContainer"
+                            style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
                             <div class="skeleton" style="height:80px;"></div>
                         </div>
                     </div>
@@ -303,16 +323,22 @@
 
             <!-- RIGHT DETAIL PANEL: SELECTED STOCK DEEP DIVE -->
             <aside class="card detail-panel" style="min-height:0; overflow-y:auto;">
-                <div style="display:flex; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.08);">
-                    <img id="detailLogo" src="" style="width:44px; height:44px; border-radius:12px; background:#141928; object-fit:contain; border:1px solid rgba(255,255,255,0.12);" onerror="this.onerror=null; this.src=makeMonogramSvg(document.getElementById('detailSymbol').innerText);">
+                <div
+                    style="display:flex; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.08);">
+                    <img id="detailLogo" src=""
+                        style="width:44px; height:44px; border-radius:12px; background:#141928; object-fit:contain; border:1px solid rgba(255,255,255,0.12);"
+                        onerror="this.onerror=null; this.src=makeMonogramSvg(document.getElementById('detailSymbol').innerText);">
                     <div style="flex:1; min-width:0;">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                            <span id="detailSymbol" style="font-size:1.15rem; font-weight:900; color:#fff;">SELECT STOCK</span>
+                            <span id="detailSymbol" style="font-size:1.15rem; font-weight:900; color:#fff;">SELECT
+                                STOCK</span>
                             <span id="detailStagePill" class="stage-pill stage-monitoring">MONITORING</span>
                         </div>
                         <div style="display:flex; align-items:baseline; gap:8px; margin-top:2px;">
-                            <span id="detailPrice" style="font-family:'JetBrains Mono', monospace; font-size:1.1rem; font-weight:800; color:#00D68F;">--</span>
-                            <span id="detailVerdict" style="font-size:0.72rem; color:#8B95A5;" class="truncate">Click any stock to inspect</span>
+                            <span id="detailPrice"
+                                style="font-family:'JetBrains Mono', monospace; font-size:1.1rem; font-weight:800; color:#00D68F;">--</span>
+                            <span id="detailVerdict" style="font-size:0.72rem; color:#8B95A5;" class="truncate">Click
+                                any stock to inspect</span>
                         </div>
                     </div>
                 </div>
@@ -321,7 +347,9 @@
                 <div style="margin:12px 0;">
                     <div style="display:flex; justify-content:space-between; font-size:0.75rem; margin-bottom:4px;">
                         <span style="color:#8B95A5;">Quant Conviction Score</span>
-                        <span id="detailScoreText" style="font-family:'JetBrains Mono', monospace; font-weight:800; color:#48DBFB;">-- / 100</span>
+                        <span id="detailScoreText"
+                            style="font-family:'JetBrains Mono', monospace; font-weight:800; color:#48DBFB;">-- /
+                            100</span>
                     </div>
                     <div class="score-bar">
                         <div class="score-bar-fill" id="detailScoreBar" style="width:0%;"></div>
@@ -329,10 +357,15 @@
                 </div>
 
                 <!-- Action Banner -->
-                <div id="detailActionBox" style="padding:10px 12px; border-radius:10px; background:rgba(108,92,231,0.12); border:1px solid rgba(108,92,231,0.3); margin-bottom:12px;">
-                    <div style="font-size:0.7rem; color:#8B95A5; text-transform:uppercase; font-weight:700;">Trade Decision</div>
-                    <div id="detailActionText" style="font-size:0.9rem; font-weight:800; color:#fff; margin-top:2px;">WAIT FOR SETUP</div>
-                    <div id="detailReasoning" style="font-size:0.75rem; color:#cbd5e1; margin-top:4px; line-height:1.4;">Evaluating order blocks, VWAP alignment, and 5m candle confirmation...</div>
+                <div id="detailActionBox"
+                    style="padding:10px 12px; border-radius:10px; background:rgba(108,92,231,0.12); border:1px solid rgba(108,92,231,0.3); margin-bottom:12px;">
+                    <div style="font-size:0.7rem; color:#8B95A5; text-transform:uppercase; font-weight:700;">Trade
+                        Decision</div>
+                    <div id="detailActionText" style="font-size:0.9rem; font-weight:800; color:#fff; margin-top:2px;">
+                        WAIT FOR SETUP</div>
+                    <div id="detailReasoning"
+                        style="font-size:0.75rem; color:#cbd5e1; margin-top:4px; line-height:1.4;">Evaluating order
+                        blocks, VWAP alignment, and 5m candle confirmation...</div>
                 </div>
 
                 <!-- Key Metrics -->
@@ -357,43 +390,65 @@
 
                 <!-- Structural Levels -->
                 <div style="margin-bottom:12px;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">Structural Levels</div>
-                    <div class="data-row"><span>Stop Loss (SL)</span><span id="detailSl" style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Target 1 (TP1)</span><span id="detailTp1" style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Target 2 (TP2)</span><span id="detailTp2" style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Demand Zone</span><span id="detailDemand" style="color:#48DBFB; font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Supply Zone</span><span id="detailSupply" style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div
+                        style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">
+                        Structural Levels</div>
+                    <div class="data-row"><span>Stop Loss (SL)</span><span id="detailSl"
+                            style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Target 1 (TP1)</span><span id="detailTp1"
+                            style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Target 2 (TP2)</span><span id="detailTp2"
+                            style="color:#00D68F; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Demand Zone</span><span id="detailDemand"
+                            style="color:#48DBFB; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Supply Zone</span><span id="detailSupply"
+                            style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
                     <div class="data-row"><span>Risk Rating</span><span id="detailRisk">--</span></div>
                 </div>
 
                 <!-- Groww Live Quote & Order Book Depth -->
                 <div style="margin-bottom:12px;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#48DBFB; text-transform:uppercase; margin-bottom:6px;">📊 Groww Live Market Data & Order Book</div>
-                    <div class="data-row"><span>Day High / Low</span><span id="detailDayHL" style="font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Prev Close / Vol</span><span id="detailPrevVol" style="font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>52W High / Low</span><span id="detail52W" style="font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>Circuits (L / U)</span><span id="detailCircuits" style="font-family:'JetBrains Mono', monospace;">--</span></div>
-                    <div class="data-row"><span>F&O Lot / Expiry</span><span id="detailContract" style="font-family:'JetBrains Mono', monospace; color:#FECA57;">--</span></div>
-                    <div id="detailOrderBook" style="margin-top:8px; font-family:'JetBrains Mono', monospace; font-size:0.72rem;"></div>
+                    <div
+                        style="font-size:0.72rem; font-weight:700; color:#48DBFB; text-transform:uppercase; margin-bottom:6px;">
+                        📊 Groww Live Market Data & Order Book</div>
+                    <div class="data-row"><span>Day High / Low</span><span id="detailDayHL"
+                            style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Prev Close / Vol</span><span id="detailPrevVol"
+                            style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>52W High / Low</span><span id="detail52W"
+                            style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Circuits (L / U)</span><span id="detailCircuits"
+                            style="font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>F&O Lot / Expiry</span><span id="detailContract"
+                            style="font-family:'JetBrains Mono', monospace; color:#FECA57;">--</span></div>
+                    <div id="detailOrderBook"
+                        style="margin-top:8px; font-family:'JetBrains Mono', monospace; font-size:0.72rem;"></div>
                 </div>
 
                 <!-- Market & News Catalyst -->
                 <div style="margin-bottom:12px;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">📰 Market & News Catalyst</div>
-                    <div id="detailAiSummary" style="font-size:0.76rem; color:#cbd5e1; background:rgba(255,255,255,0.03); padding:8px 10px; border-radius:8px; line-height:1.4;">No market summary available yet.</div>
+                    <div
+                        style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">
+                        📰 Market & News Catalyst</div>
+                    <div id="detailAiSummary"
+                        style="font-size:0.76rem; color:#cbd5e1; background:rgba(255,255,255,0.03); padding:8px 10px; border-radius:8px; line-height:1.4;">
+                        No market summary available yet.</div>
                     <div id="detailNewsHeadline" style="font-size:0.74rem; color:#FECA57; margin-top:6px;"></div>
                 </div>
 
                 <!-- Triggered Strategies -->
                 <div>
-                    <div style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">Triggered Strategies</div>
+                    <div
+                        style="font-size:0.72rem; font-weight:700; color:#8B95A5; text-transform:uppercase; margin-bottom:6px;">
+                        Triggered Strategies</div>
                     <div id="detailStrategies" style="display:flex; flex-wrap:wrap; gap:4px;"></div>
                 </div>
             </aside>
         </div>
 
         <!-- FOOTER -->
-        <footer style="display:flex; justify-content:space-between; align-items:center; padding:6px 14px; font-size:0.72rem; color:#8B95A5; border-top:1px solid rgba(255,255,255,0.06);">
+        <footer
+            style="display:flex; justify-content:space-between; align-items:center; padding:6px 14px; font-size:0.72rem; color:#8B95A5; border-top:1px solid rgba(255,255,255,0.06);">
             <span>GROW Quant Engine // Live F&O Scanner</span>
             <span id="footerSyncText">Last Sync: --</span>
             <span style="color:#00D68F;">● Connected</span>
@@ -401,7 +456,8 @@
     </div>
 
     <!-- Toast Container -->
-    <div id="toastContainer" style="position:fixed; top:70px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:8px;"></div>
+    <div id="toastContainer"
+        style="position:fixed; top:70px; right:20px; z-index:9999; display:flex; flex-direction:column; gap:8px;"></div>
 
     <script>
         // --- State ---
@@ -417,6 +473,7 @@
         let autoCycleIndex = 0;
         let activeScanAbortController = null;
         let notifiedSetups = new Set();
+        let liveScoreMap = {};
 
         function makeMonogramSvg(sym) {
             const clean = (sym || 'ST').replace('.NS', '').substring(0, 2).toUpperCase();
@@ -483,7 +540,7 @@
                 gain.connect(audioCtx.destination);
                 osc.start(now);
                 osc.stop(now + 0.5);
-            } catch (e) {}
+            } catch (e) { }
         }
 
         function testChimeSound() {
@@ -538,7 +595,7 @@
 
                 document.getElementById('fnoCountPill').innerText = `${d.fno_count || 219} F&O`;
                 document.getElementById('dashSessionDate').innerText = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadStockLogos() {
@@ -546,7 +603,7 @@
                 const res = await fetch('/api/stock-logos');
                 const d = await res.json();
                 if (d.success && d.logos) stockLogosCache = d.logos;
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadMovers() {
@@ -561,7 +618,7 @@
                         selectStock((bullMovers[0] || bearMovers[0]).symbol, true);
                     }
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         function renderSidebarLists() {
@@ -592,10 +649,14 @@
                     s.is_nr7 ? '<span class="badge badge-bull" style="font-size:0.6rem;">NR7</span>' : ''
                 ].filter(Boolean).join('');
 
-                const scoreVal = Number(s.score || 0);
-                const scoreColor = scoreVal >= 75 ? '#00D68F' : (scoreVal >= 55 ? '#FECA57' : (scoreVal > 0 ? '#FF6B6B' : ''));
-                const scoreBg = scoreVal >= 75 ? 'rgba(0,214,143,0.08)' : (scoreVal >= 55 ? 'rgba(254,202,87,0.06)' : '');
-                const cardStyle = `padding:10px 12px; display:flex; flex-direction:column; gap:6px;${scoreColor ? ` border-left:4px solid ${scoreColor};` : ''}${scoreBg ? ` background:${scoreBg};` : ''}`;
+                const liveScore = liveScoreMap[clean] !== undefined ? liveScoreMap[clean] : s.score;
+                const strength = liveScore ? Number(liveScore) : Math.min(100, Math.round(Math.abs(chg) * 15 + 35));
+                const alpha = strength >= 80 ? '0.28' : (strength >= 65 ? '0.18' : (strength >= 50 ? '0.10' : '0.04'));
+                const borderCol = isBull
+                    ? (strength >= 80 ? '#00D68F' : (strength >= 65 ? 'rgba(0,214,143,0.75)' : (strength >= 50 ? 'rgba(0,214,143,0.45)' : 'rgba(0,214,143,0.22)')))
+                    : (strength >= 80 ? '#FF6B6B' : (strength >= 65 ? 'rgba(255,107,107,0.75)' : (strength >= 50 ? 'rgba(255,107,107,0.45)' : 'rgba(255,107,107,0.22)')));
+                const bgCol = isBull ? `rgba(0,214,143,${alpha})` : `rgba(255,107,107,${alpha})`;
+                const cardStyle = `padding:10px 12px; display:flex; flex-direction:column; gap:6px; border-left:4px solid ${borderCol}; background:${bgCol};`;
 
                 return `
                 <div class="stock-card ${isBull ? 'bullish' : 'bearish'} ${isSelected ? 'active' : ''}" onclick="userSelectStock('${s.symbol}')" style="${cardStyle}">
@@ -736,6 +797,20 @@
                 const d = await res.json();
                 if (!d.success || !d.ranked) return;
                 const r = d.ranked;
+                const allCands = [
+                    ...(r.entry_ready || []),
+                    ...(r.ignition || []),
+                    ...(r.preparing || []),
+                    ...(r.observing || []),
+                    ...(r.top_bullish || []),
+                    ...(r.top_bearish || [])
+                ];
+                allCands.forEach(c => {
+                    if (c && c.symbol && c.conviction_score !== undefined) {
+                        liveScoreMap[c.symbol.replace('.NS', '').toUpperCase()] = Number(c.conviction_score);
+                    }
+                });
+                renderSidebarLists();
                 const entry = r.entry_ready || [];
                 const prep = r.preparing || [];
 
@@ -796,7 +871,7 @@
                         </div>`;
                     }).join('');
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadSectors() {
@@ -820,7 +895,7 @@
                         </div>
                     </div>`;
                 }).join('');
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadNSEInstitutional() {
@@ -851,7 +926,7 @@
                             </div>
                             <div style="font-size:0.72rem; color:#8B95A5; margin-top:2px;">${deal.dealType || ''} ${deal.buySell || ''}</div>
                         </div>`).join('');
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadActiveSignals() {
@@ -902,7 +977,7 @@
                         </div>
                     </div>`;
                 }).join('');
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadRecentSignals() {
@@ -960,7 +1035,7 @@
                     return;
                 }
                 container.innerHTML = rowsHtml;
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadPerformanceStats() {
@@ -985,7 +1060,7 @@
                             <span style="font-weight:700;">${name}</span>
                             <span>${info.wins || 0}W / ${info.losses || 0}L (${Number(info.win_rate || 0).toFixed(1)}%)</span>
                         </div>`).join('');
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadMissedMoves() {
@@ -1003,7 +1078,7 @@
                             <span style="color:#00D68F;">${formatPct(m.move_pct)}</span>
                             <span style="font-size:0.72rem; color:#8B95A5;">${formatDateTime(m.detected_at)}</span>
                         </div>`).join('');
-            } catch (e) {}
+            } catch (e) { }
         }
 
         function isValidSymbol(sym) {
@@ -1222,7 +1297,7 @@
                         });
                     }
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         async function loadDiagnostics() {
@@ -1233,7 +1308,7 @@
                 const stats = d.tracker_stats || {};
                 document.getElementById('trackerPill').innerText = `⚡ ${stats.active_prep_count || 0} Coils`;
                 document.getElementById('perfPostMortems').innerText = (d.post_mortems || []).length;
-            } catch (e) {}
+            } catch (e) { }
         }
 
         function cycleScanTarget() {
@@ -1268,7 +1343,7 @@
                 if (memRes.success) {
                     document.getElementById('dashStocksLearned').innerText = memRes.total_stocks_learned || 0;
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         // --- Init ---
@@ -1314,4 +1389,5 @@
         init();
     </script>
 </body>
+
 </html>

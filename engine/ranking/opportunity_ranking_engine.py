@@ -713,12 +713,24 @@ class OpportunityRankingEngine:
         has_bull_structure = (has_swing_higher_lows or is_pdl_liquidity_sweep_bull) and (bull_invalidation is not None and bull_invalidation < curr_c)
         has_bear_structure = (has_swing_lower_highs or is_pdh_liquidity_sweep_bear) and (bear_invalidation is not None and bear_invalidation > curr_c)
 
+        # Absorption Proxy Detection (volume rising + tight range + structural reclaim/higher-lows + RS acceleration)
+        bull_absorption_proxy = bool(
+            vol_consecutive_rise and is_range_squeezed and
+            (has_swing_higher_lows or is_pdl_liquidity_sweep_bull) and
+            rs_accel_3 > 0.1
+        )
+        bear_absorption_proxy = bool(
+            vol_consecutive_rise and is_range_squeezed and
+            (has_swing_lower_highs or is_pdh_liquidity_sweep_bear) and
+            rs_accel_3 < -0.1
+        )
+
         is_strict_bull_preparing = (
             direction == "BULLISH" and 
             (is_coiling_near_orh or is_coiling_near_pdh or is_range_squeezed) and 
             has_bull_structure and 
             early_bull_score >= 40 and 
-            above_vwap
+            (above_vwap or bull_absorption_proxy or is_pdl_liquidity_sweep_bull)
         )
 
         is_strict_bear_preparing = (
@@ -726,7 +738,7 @@ class OpportunityRankingEngine:
             (is_coiling_near_orl or is_coiling_near_pdl or is_range_squeezed) and 
             has_bear_structure and 
             early_bear_score >= 40 and 
-            below_vwap
+            (below_vwap or bear_absorption_proxy or is_pdh_liquidity_sweep_bear)
         )
 
         # Low-priority Early Observation Stage (Watch-only: strictly requires true accumulation evidence):
