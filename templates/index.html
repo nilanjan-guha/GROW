@@ -1404,14 +1404,64 @@
             } catch (e) { }
         }
 
+        function formatCrores(val) {
+            const num = Number(val || 0);
+            if (num >= 1e7) return `₹${(num / 1e7).toFixed(2)} Cr`;
+            if (num >= 1e5) return `₹${(num / 1e5).toFixed(2)} L`;
+            return `₹${num.toLocaleString('en-IN')}`;
+        }
+
+        function renderInstitutionalDealsList(deals) {
+            const histEl = document.getElementById('instHistoryContainer');
+            histEl.replaceChildren();
+            document.getElementById('instHistoryCount').textContent = `${deals.length} Deals`;
+            if (deals.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'empty-state';
+                empty.textContent = '📂 No stored institutional deals yet.';
+                histEl.appendChild(empty);
+                return;
+            }
+            deals.forEach(deal => {
+                const row = document.createElement('div');
+                row.className = 'trade-history-row';
+                const c0 = document.createElement('span');
+                c0.style.fontWeight = '800';
+                c0.textContent = deal.symbol || '--';
+                const c1 = document.createElement('span');
+                c1.textContent = `${deal.deal_date || '--'} (${deal.exchange || '--'})`;
+                const c2 = document.createElement('span');
+                c2.style.fontWeight = '700';
+                c2.textContent = deal.client_name || 'UNKNOWN';
+                const c3 = document.createElement('span');
+                c3.className = `badge ${deal.side === 'BUY' ? 'badge-bull' : (deal.side === 'SELL' ? 'badge-bear' : 'badge-neutral')}`;
+                c3.textContent = `${deal.side} ${deal.deal_type || ''}`;
+                const c4 = document.createElement('span');
+                c4.textContent = `${Number(deal.quantity || 0).toLocaleString('en-IN')} @ ${formatPrice(deal.price)} (${formatCrores(deal.deal_value)})`;
+                const c5 = document.createElement('span');
+                c5.style.fontSize = '0.7rem';
+                c5.style.color = deal.is_paired ? '#FECA57' : '#8B95A5';
+                c5.textContent = deal.pairing_status || (deal.is_paired ? 'POSSIBLE_PAIRED_TRANSFER' : 'UNPAIRED');
+                row.append(c0, c1, c2, c3, c4, c5);
+                histEl.appendChild(row);
+            });
+        }
+
         async function loadInstitutionalOverview() {
             try {
-                const res = await fetch('/api/institutional/overview');
-                const d = await res.json();
+                const [ovRes, histRes] = await Promise.all([
+                    fetch('/api/institutional/overview').then(r => r.json()),
+                    fetch('/api/institutional/history').then(r => r.json()).catch(() => ({}))
+                ]);
+                const d = ovRes;
                 if (!d.success) return;
-                document.getElementById('instDisclosedBuy').textContent = `₹${Number(d.disclosed_buying || 0).toLocaleString('en-IN')}`;
-                document.getElementById('instDisclosedSell').textContent = `₹${Number(d.disclosed_selling || 0).toLocaleString('en-IN')}`;
-                document.getElementById('instPairedSub').textContent = `Possible Paired: ₹${Number(d.possible_paired_value || 0).toLocaleString('en-IN')}`;
+                document.getElementById('instDisclosedBuy').textContent = formatCrores(d.disclosed_buying);
+                document.getElementById('instDisclosedSell').textContent = formatCrores(d.disclosed_selling);
+                document.getElementById('instPairedSub').textContent = `Possible Paired: ${formatCrores(d.possible_paired_value)}`;
+
+                if (histRes.success && Array.isArray(histRes.deals)) {
+                    renderInstitutionalDealsList(histRes.deals);
+                }
 
                 const sh = d.source_health || {};
                 const nse = sh.NSE || {};
@@ -1514,36 +1564,8 @@
                     sumEl.textContent = fpRes.error || 'No footprint data available.';
                 }
 
-                histEl.replaceChildren();
                 const deals = (histRes.success && histRes.deals) ? histRes.deals : [];
-                document.getElementById('instHistoryCount').textContent = `${deals.length} Deals`;
-                if (deals.length === 0) {
-                    const empty = document.createElement('div');
-                    empty.className = 'empty-state';
-                    empty.textContent = '📂 No stored institutional deals for this symbol.';
-                    histEl.appendChild(empty);
-                } else {
-                    deals.forEach(deal => {
-                        const row = document.createElement('div');
-                        row.className = 'trade-history-row';
-                        const c1 = document.createElement('span');
-                        c1.textContent = `${deal.deal_date || '--'} (${deal.exchange || '--'})`;
-                        const c2 = document.createElement('span');
-                        c2.style.fontWeight = '700';
-                        c2.textContent = deal.client_name || 'UNKNOWN';
-                        const c3 = document.createElement('span');
-                        c3.className = `badge ${deal.side === 'BUY' ? 'badge-bull' : (deal.side === 'SELL' ? 'badge-bear' : 'badge-neutral')}`;
-                        c3.textContent = `${deal.side} ${deal.deal_type || ''}`;
-                        const c4 = document.createElement('span');
-                        c4.textContent = `${Number(deal.quantity || 0).toLocaleString('en-IN')} @ ${formatPrice(deal.price)}`;
-                        const c5 = document.createElement('span');
-                        c5.style.fontSize = '0.7rem';
-                        c5.style.color = deal.is_paired ? '#FECA57' : '#8B95A5';
-                        c5.textContent = deal.pairing_status || (deal.is_paired ? 'POSSIBLE_PAIRED_TRANSFER' : 'UNPAIRED');
-                        row.append(c1, c2, c3, c4, c5);
-                        histEl.appendChild(row);
-                    });
-                }
+                renderInstitutionalDealsList(deals);
             } catch (e) {
                 sumEl.textContent = 'Error loading institutional footprint.';
             }

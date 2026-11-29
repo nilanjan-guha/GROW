@@ -2481,14 +2481,20 @@ def get_institutional_overview():
 
 @app.route("/api/institutional/history")
 def get_institutional_history():
-    """Read-only historical deals for a symbol from SQLite"""
+    """Read-only historical deals from SQLite (for a symbol, or latest 25 across all symbols)"""
     try:
         symbol = (request.args.get("symbol") or "").upper().replace(".NS", "").strip()
-        if not symbol:
-            return jsonify({"success": False, "error": "Missing symbol"}), 400
         from engine.institutional.institutional_stock_memory import InstitutionalStockMemory
-        deals = InstitutionalStockMemory.get_stock_history(symbol, limit=50)
-        return jsonify({"success": True, "symbol": symbol, "deals": deals})
+        if symbol:
+            deals = InstitutionalStockMemory.get_stock_history(symbol, limit=50)
+        else:
+            InstitutionalStockMemory.ensure_tables()
+            conn = get_db_connection()
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM institutional_deals ORDER BY deal_date_iso DESC, id DESC LIMIT 25")
+            deals = [dict(r) for r in cur.fetchall()]
+            conn.close()
+        return jsonify({"success": True, "symbol": symbol or "ALL", "deals": deals})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
 
