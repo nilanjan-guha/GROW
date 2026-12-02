@@ -1016,7 +1016,7 @@ def smc_scan():
             if cached_daily and (now - cached_daily.get("timestamp", 0) < 1800) and cached_daily.get("df") is not None:
                 daily_df = cached_daily["df"]
             else:
-                raw_daily = yf.download(symbol, period="1mo", interval="1d", progress=False)
+                raw_daily = yf.download(symbol, period="3mo", interval="1d", progress=False)
                 if raw_daily is not None and not raw_daily.empty:
                     daily_df = clean_dataframe(raw_daily, symbol)
                     screener_state.setdefault("daily_market_cache", {})[symbol] = {
@@ -1156,9 +1156,10 @@ def smc_scan():
                 if len(daily_df) >= 6:
                     res["weekly_high"] = round(float(d_hi.iloc[-6:-1].max()), 2)
                     res["weekly_low"] = round(float(d_lo.iloc[-6:-1].min()), 2)
-                if len(daily_df) >= 22:
-                    res["monthly_high"] = round(float(d_hi.iloc[-22:-1].max()), 2)
-                    res["monthly_low"] = round(float(d_lo.iloc[-22:-1].min()), 2)
+                if len(daily_df) >= 15:
+                    lookback = min(22, len(daily_df) - 1)
+                    res["monthly_high"] = round(float(d_hi.iloc[-lookback - 1:-1].max()), 2)
+                    res["monthly_low"] = round(float(d_lo.iloc[-lookback - 1:-1].min()), 2)
         
         # Enforce strict institutional action: if institutional engine is NEUTRAL or MARKET IS CLOSED, action MUST be NO TRADE
         mkt_is_open = is_market_open()
@@ -1191,8 +1192,9 @@ def smc_scan():
                 is_candidate_actionable = matching_cand.get("is_actionable", False)
                 cand_stage = matching_cand.get("stage", "WATCHLIST")
             
-            # Fail closed: must be explicitly actionable (ENTRY READY / IGNITION) AND strictly completed 5m candle
-            if not is_candidate_actionable or not is_completed_candle:
+            # Fail closed: must be explicitly actionable (ENTRY READY / IGNITION)
+            # If forming 5m candle, display PROVISIONAL Entry/SL/TP levels without persisting to DB until candle close
+            if not is_candidate_actionable:
                 res["action"] = f"MONITORING ({cand_stage}) - WAIT FOR TRIGGER"
                 res["verdict"] = f"STAGE: {cand_stage} | SCORE {inst_res['composite_score']}/100"
                 res["suggested_sl"] = None

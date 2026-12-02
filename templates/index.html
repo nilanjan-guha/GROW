@@ -1620,6 +1620,11 @@
             setInterval(loadNSEInstitutional, 30000);
             setInterval(cycleScanTarget, 6000);
             setInterval(() => {
+                if (currentStockSymbol) {
+                    selectStock(currentStockSymbol, true);
+                }
+            }, 15000);
+            setInterval(() => {
                 const learnTab = document.getElementById('tab-learning');
                 if (learnTab && learnTab.style.display !== 'none') {
                     loadLearningTab();
