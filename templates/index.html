@@ -157,6 +157,17 @@
                         </div>
                     </div>
 
+                    <!-- Live F&O Heat Map (Color-Coded by % Change & Strength) -->
+                    <div class="card" style="margin-bottom:14px;">
+                        <div class="card-header">
+                            <span>🔥 Live F&O Heat Map (By % Change)</span>
+                            <span class="badge badge-neutral" id="heatMapCount">0 Stocks</span>
+                        </div>
+                        <div id="fnoHeatMapGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); gap:6px; margin-top:10px;">
+                            <div class="empty-state" style="grid-column:1/-1;"><div class="empty-emoji">⏳</div><div>Loading live F&O heat map...</div></div>
+                        </div>
+                    </div>
+
                     <!-- Sector Heat Overview -->
                     <div class="card">
                         <div class="card-header">
@@ -680,11 +691,44 @@
                     bullMovers = (d.bullish || d.bullish_watchlist || []).map(x => ({ ...x, _dir: 'BULL' }));
                     bearMovers = (d.bearish || d.bearish_watchlist || []).map(x => ({ ...x, _dir: 'BEAR' }));
                     renderSidebarLists();
+                    renderFnoHeatMap();
                     if (!currentStockSymbol && (bullMovers.length > 0 || bearMovers.length > 0)) {
                         selectStock((bullMovers[0] || bearMovers[0]).symbol, true);
                     }
                 }
             } catch (e) { }
+        }
+
+        function renderFnoHeatMap() {
+            const grid = document.getElementById('fnoHeatMapGrid');
+            const badge = document.getElementById('heatMapCount');
+            if (!grid) return;
+            const combined = [...bullMovers.slice(0, 12), ...bearMovers.slice(0, 12)]
+                .sort((a, b) => Math.abs(Number(b.change || b.change_pct || 0)) - Math.abs(Number(a.change || a.change_pct || 0)));
+            if (badge) badge.textContent = `${combined.length} Stocks`;
+            if (combined.length === 0) return;
+
+            grid.replaceChildren();
+            combined.forEach(s => {
+                const clean = s.symbol.replace('.NS', '');
+                const chg = Number(s.change || s.change_pct || 0);
+                const isBull = chg >= 0;
+                const intensity = Math.abs(chg) >= 3 ? '0.35' : (Math.abs(chg) >= 1.5 ? '0.22' : '0.12');
+                const tile = document.createElement('div');
+                tile.style.cssText = `padding:8px; border-radius:8px; cursor:pointer; text-align:center; border:1px solid ${isBull ? 'rgba(0,214,143,0.45)' : 'rgba(255,107,107,0.45)'}; background:${isBull ? `rgba(0,214,143,${intensity})` : `rgba(255,107,107,${intensity})`};`;
+                tile.addEventListener('click', () => userSelectStock(s.symbol));
+
+                const symEl = document.createElement('div');
+                symEl.style.cssText = 'font-weight:800; font-size:0.76rem; color:#fff;';
+                symEl.textContent = clean;
+
+                const chgEl = document.createElement('div');
+                chgEl.style.cssText = `font-family:'JetBrains Mono', monospace; font-weight:900; font-size:0.8rem; color:${isBull ? '#00D68F' : '#FF6B6B'};`;
+                chgEl.textContent = formatPct(chg);
+
+                tile.append(symEl, chgEl);
+                grid.appendChild(tile);
+            });
         }
 
         function renderSidebarLists() {

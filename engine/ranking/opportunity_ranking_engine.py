@@ -697,10 +697,14 @@ class OpportunityRankingEngine:
         is_mtf_bull_breakout = any(_broke_or_retested_bull(lvl) for lvl in (pdh, w_high, m_high))
         is_mtf_bear_breakout = any(_broke_or_retested_bear(lvl) for lvl in (pdl, w_low, m_low))
 
+        # Guard against chasing stocks whose intraday move after opening is already exhausted
+        is_already_moved = bool(abs(float(rs_data.get("stock_change_pct", 0.0) or 0.0)) >= 4.5 and potential_pct < 0.8)
+
         is_strictly_confirmed = (
             has_valid_structural_risk and
             computed_rr >= 1.0 and
             not is_sector_opposed and
+            not is_already_moved and
             exhaustion_risk != "HIGH" and
             (
                 (

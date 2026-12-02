@@ -687,7 +687,9 @@ def background_screener_worker():
 
                 preparing_tracked_symbols = list(prep_dict.keys())
 
-                watchlist_stks = [x["symbol"] for x in (screener_state["bullish_momentum_watchlist"] + screener_state["bearish_momentum_watchlist"])]
+                top10_bull_stks = [x["symbol"] for x in screener_state.get("bullish_momentum_watchlist", [])[:10]]
+                top10_bear_stks = [x["symbol"] for x in screener_state.get("bearish_momentum_watchlist", [])[:10]]
+                watchlist_stks = top10_bull_stks + top10_bear_stks + [x["symbol"] for x in (screener_state["bullish_momentum_watchlist"][10:] + screener_state["bearish_momentum_watchlist"][10:])]
                 active_open_symbols = list(get_active_signal_symbols())
                 
                 fno_full_list = screener_state.get("fno_universe", [])
