@@ -1145,6 +1145,20 @@ def smc_scan():
         res["has_eqh_inducement_sweep"] = inst_res.get("has_eqh_inducement_sweep", False)
         res["nearest_bull_breaker"] = inst_res.get("nearest_bull_breaker")
         res["nearest_bear_breaker"] = inst_res.get("nearest_bear_breaker")
+
+        # Multi-Timeframe High/Low Levels (Prev Day, Weekly, Monthly) from daily_df
+        if daily_df is not None and not daily_df.empty:
+            d_hi = daily_df["High"] if "High" in daily_df.columns else daily_df.get("high")
+            d_lo = daily_df["Low"] if "Low" in daily_df.columns else daily_df.get("low")
+            if d_hi is not None and d_lo is not None and len(daily_df) >= 2:
+                res["prev_day_high"] = round(float(d_hi.iloc[-2]), 2)
+                res["prev_day_low"] = round(float(d_lo.iloc[-2]), 2)
+                if len(daily_df) >= 6:
+                    res["weekly_high"] = round(float(d_hi.iloc[-6:-1].max()), 2)
+                    res["weekly_low"] = round(float(d_lo.iloc[-6:-1].min()), 2)
+                if len(daily_df) >= 22:
+                    res["monthly_high"] = round(float(d_hi.iloc[-22:-1].max()), 2)
+                    res["monthly_low"] = round(float(d_lo.iloc[-22:-1].min()), 2)
         
         # Enforce strict institutional action: if institutional engine is NEUTRAL or MARKET IS CLOSED, action MUST be NO TRADE
         mkt_is_open = is_market_open()
@@ -1512,7 +1526,7 @@ def compute_and_update_ranked_opportunities(allowed_sector_symbols=None):
             if cand.get("stage") in ("CONFIRMED", "IGNITION") and cand.get("is_actionable"):
                 if cand not in ranked.get("entry_ready", []):
                     ranked["entry_ready"].insert(0, cand)
-                    ranked["entry_ready"] = ranked["entry_ready"][:2]
+                    ranked["entry_ready"] = ranked["entry_ready"][:5]
 
     screener_state["ranked_opportunities"] = ranked
     screener_state["ranked_opportunities_ts"] = now

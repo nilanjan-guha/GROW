@@ -668,25 +668,59 @@ class OpportunityRankingEngine:
         # 3. Confirmation score meets threshold (>= 32) aligned with direction
         # 4. Conviction score >= 38
         # 5. Sector 5m direction not in direct severe opposition
+        # Multi-Timeframe (Weekly / Monthly) High-Low Breakout & Retest Support
+        w_high = w_low = m_high = m_low = None
+        if daily_df is not None and not daily_df.empty and len(daily_df) >= 6:
+            d_hi = daily_df["High"] if "High" in daily_df.columns else daily_df.get("high")
+            d_lo = daily_df["Low"] if "Low" in daily_df.columns else daily_df.get("low")
+            if d_hi is not None and d_lo is not None:
+                w_high = float(d_hi.iloc[-6:-1].max())
+                w_low = float(d_lo.iloc[-6:-1].min())
+                if len(daily_df) >= 22:
+                    m_high = float(d_hi.iloc[-22:-1].max())
+                    m_low = float(d_lo.iloc[-22:-1].min())
+
+        def _broke_or_retested_bull(lvl):
+            if not lvl or lvl <= 0:
+                return False
+            broke_with_vol = curr_c > lvl and (rvol >= 1.1 or vol_consecutive_rise)
+            retest_support = curr_l <= lvl * 1.003 and curr_c >= lvl * 0.998 and curr_c > curr_o
+            return broke_with_vol or retest_support
+
+        def _broke_or_retested_bear(lvl):
+            if not lvl or lvl <= 0:
+                return False
+            broke_with_vol = curr_c < lvl and (rvol >= 1.1 or vol_consecutive_rise)
+            retest_resist = curr_h >= lvl * 0.997 and curr_c <= lvl * 1.002 and curr_c < curr_o
+            return broke_with_vol or retest_resist
+
+        is_mtf_bull_breakout = any(_broke_or_retested_bull(lvl) for lvl in (pdh, w_high, m_high))
+        is_mtf_bear_breakout = any(_broke_or_retested_bear(lvl) for lvl in (pdl, w_low, m_low))
+
         is_strictly_confirmed = (
-            is_viable_opportunity and 
-            has_valid_structural_risk and 
-            potential_pct >= 0.35 and 
-            exhaustion_risk != "HIGH" and
+            has_valid_structural_risk and
+            computed_rr >= 1.0 and
             not is_sector_opposed and
-            ((direction == "BULLISH" and conf_bull_score >= 32 and curr_c > curr_o) or 
-             (direction == "BEARISH" and conf_bear_score >= 32 and curr_c < curr_o)) and
-            conviction_score >= 38
+            exhaustion_risk != "HIGH" and
+            (
+                (
+                    is_viable_opportunity and
+                    potential_pct >= 0.35 and
+                    conviction_score >= 38 and
+                    ((direction == "BULLISH" and conf_bull_score >= 32 and curr_c > curr_o) or
+                     (direction == "BEARISH" and conf_bear_score >= 32 and curr_c < curr_o))
+                )
+                or
+                (
+                    (direction == "BULLISH" and is_mtf_bull_breakout and curr_c > curr_o) or
+                    (direction == "BEARISH" and is_mtf_bear_breakout and curr_c < curr_o)
+                )
+            )
         )
 
         # Direction-specific IGNITION trigger:
-        # Activated when price breaks out of ORH/PDH (Long) or breaks down from ORL/PDL (Short) with closing confirmation
-        # 1. Price breaking out of ORH/PDH (Long) or breaking down from ORL/PDL (Short) or expanding with volume
-        # 2. Volume expansion: RVOL >= 1.10 or expanding range >= 1.1x ATR
-        # 3. STRICT VWAP VALIDATION: Must hold above VWAP for Longs / below VWAP for Shorts.
-        # 4. Valid structural risk boundaries: Invalidation level must exist with computed RR >= 1.05
-        # 5. Sector 5m direction not in direct severe opposition
-        has_ignition_risk_gate = has_valid_structural_risk and (computed_rr >= 1.05) and (not is_sector_opposed)
+        # Activated when price breaks out of ORH/PDH/W_HIGH/M_HIGH (Long) or breaks down from ORL/PDL/W_LOW/M_LOW (Short)
+        has_ignition_risk_gate = has_valid_structural_risk and (computed_rr >= 1.0) and (not is_sector_opposed)
         
         is_bull_ignition = (
             direction == "BULLISH" and 
@@ -856,7 +890,7 @@ class OpportunityRankingEngine:
 
         is_actionable = bool(
             execution_is_safe and (
-                (stage == "CONFIRMED" and has_valid_structural_risk and computed_rr >= 1.05) or
+                (stage == "CONFIRMED" and has_valid_structural_risk and computed_rr >= 1.0) or
                 (stage == "IGNITION" and has_ignition_risk_gate and computed_rr >= 1.05 and rvol >= 1.10)
             )
         )

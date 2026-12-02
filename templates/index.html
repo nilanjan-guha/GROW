@@ -462,6 +462,12 @@
                             style="color:#48DBFB; font-family:'JetBrains Mono', monospace;">--</span></div>
                     <div class="data-row"><span>Supply Zone</span><span id="detailSupply"
                             style="color:#FF6B6B; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Prev Day H / L</span><span id="detailPdhPdl"
+                            style="color:#48DBFB; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Weekly H / L</span><span id="detailWkHL"
+                            style="color:#FECA57; font-family:'JetBrains Mono', monospace;">--</span></div>
+                    <div class="data-row"><span>Monthly H / L</span><span id="detailMoHL"
+                            style="color:#a29bfe; font-family:'JetBrains Mono', monospace;">--</span></div>
                     <div class="data-row"><span>Risk Rating</span><span id="detailRisk">--</span></div>
                 </div>
 
@@ -840,6 +846,9 @@
             document.getElementById('detailTp2').innerText = formatPrice(smc.suggested_tp2);
             document.getElementById('detailDemand').innerText = smc.nearest_demand_ob ? `${smc.nearest_demand_ob.bottom} - ${smc.nearest_demand_ob.top}` : 'None';
             document.getElementById('detailSupply').innerText = smc.nearest_supply_ob ? `${smc.nearest_supply_ob.bottom} - ${smc.nearest_supply_ob.top}` : 'None';
+            document.getElementById('detailPdhPdl').innerText = (smc.prev_day_high && smc.prev_day_low) ? `${formatPrice(smc.prev_day_high)} / ${formatPrice(smc.prev_day_low)}` : '--';
+            document.getElementById('detailWkHL').innerText = (smc.weekly_high && smc.weekly_low) ? `${formatPrice(smc.weekly_high)} / ${formatPrice(smc.weekly_low)}` : '--';
+            document.getElementById('detailMoHL').innerText = (smc.monthly_high && smc.monthly_low) ? `${formatPrice(smc.monthly_high)} / ${formatPrice(smc.monthly_low)}` : '--';
             document.getElementById('detailRisk').innerText = smc.risk_rating || 'MODERATE';
 
             document.getElementById('detailAiSummary').innerText = smc.ai_summary || 'Monitoring price action & institutional order flow.';
